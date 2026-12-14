@@ -18,7 +18,6 @@ classifiers = [
     "Programming Language :: Python :: 3",
 ]
 dependencies = [
-    "cfgrib",
     "celery",
     "dask",
     "django>=4.1",

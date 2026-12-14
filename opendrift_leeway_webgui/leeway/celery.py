@@ -29,13 +29,9 @@ for section in config.sections():
 @app.on_after_configure.connect
 def setup_periodic_tasks(sender, **kwargs):
     """
-    Set up periodic tasks, i.e. retrieving mails from the mailbox
-    and downloading weather data.
+    Set up periodic tasks, i.e. retrieving mails from the mailbox.
     """
-    from .tasks import download_icon_weather_data  # pylint: disable=import-outside-toplevel
-
     sender.add_periodic_task(60, check_mailbox.s(), name="check_mailbox")
-    sender.add_periodic_task(10800, download_icon_weather_data.s(), name="download_icon_weather")
 
 
 @app.task

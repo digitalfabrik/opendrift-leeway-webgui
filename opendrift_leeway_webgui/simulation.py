@@ -28,6 +28,7 @@ from cartopy.mpl import gridliner
 from matplotlib import ticker
 from matplotlib.collections import LineCollection
 from matplotlib.colors import ListedColormap
+
 from opendrift.models.leeway import Leeway
 from opendrift.readers import reader_global_landmask
 from opendrift.readers.reader_netCDF_CF_generic import Reader
@@ -107,18 +108,13 @@ def main():  # noqa: C901
                     raise
                 readers.append(Reader(ds, name=dataset_id))
             simulation.add_reader(readers)
-            if not local_sources:
-                sources += [
-                    "https://pae-paha.pacioos.hawaii.edu/thredds/dodsC/ncep_global/NCEP_Global_Atmospheric_Model_best.ncd"
-                ]
         else:
             sources += [
                 "https://tds.hycom.org/thredds/dodsC/FMRC_ESPC-D-V02_uv3z/FMRC_ESPC-D-V02_uv3z_best.ncd",
             ]
-            if not local_sources:
-                sources += [
-                    "https://pae-paha.pacioos.hawaii.edu/thredds/dodsC/ncep_global/NCEP_Global_Atmospheric_Model_best.ncd",
-                ]
+        sources += [
+            "https://pae-paha.pacioos.hawaii.edu/thredds/dodsC/ncep_global/NCEP_Global_Atmospheric_Model_best.ncd",
+        ]
     sources += local_sources
     print("Using sources:\n - {}".format("\n - ".join(sources)))
     simulation.add_readers_from_list(sources, lazy=False)

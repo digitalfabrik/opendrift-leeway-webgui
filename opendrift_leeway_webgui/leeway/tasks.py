@@ -9,7 +9,7 @@ from django.apps import apps
 from django.conf import settings
 from django.utils import timezone
 
-from .utils import download_and_merge, send_result_mail
+from .utils import send_result_mail
 
 logger = logging.getLogger(__name__)
 
@@ -121,14 +121,3 @@ def deliver_webhook(self, webhook_id, simulation_uuid):
             exc,
         )
         self.retry(exc=exc)
-
-
-@shared_task
-def download_icon_weather_data():
-    """
-    Download EU ICON wind data for all forecast times.
-    """
-    frts = ["00", "03", "06", "09", "12", "15", "18", "21"]
-    for frt in frts:
-        download_and_merge(frt)
-    logger.info("EU ICON weather data download completed.")

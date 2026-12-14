@@ -178,12 +178,6 @@ SIMULATION_ROOT = os.environ.get("LEEWAY_SIMULATION_ROOT", os.path.join(BASE_DIR
 #: The output path of simulation results
 SIMULATION_OUTPUT = os.path.join(SIMULATION_ROOT, "output")
 
-#: The path where ICON weather data is stored
-ICON_DATA_PATH = os.path.join(SIMULATION_ROOT, "input", "ICON_EU_120.nc")
-
-#: Maximum number of workers for ICON data download
-ICON_MAX_WORKERS = int(os.environ.get("LEEWAY_ICON_MAX_WORKERS", 4))
-
 #: Number of days for keeping simulations and results.
 SIMULATION_RETENTION = int(os.environ.get("LEEWAY_SIMULATION_RETENTION", 7))
 
