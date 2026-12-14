@@ -7,6 +7,7 @@ import time
 import pytest
 from celery.contrib.testing import tasks as _celery_testing_tasks  # noqa: F401
 
+from opendrift_leeway_webgui.leeway import tasks as _leeway_tasks  # noqa: F401
 from opendrift_leeway_webgui.leeway.models import LeewaySimulation
 
 from .leeway.test_simulation import _teardown_test_simulation

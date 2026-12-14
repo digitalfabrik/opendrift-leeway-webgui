@@ -28,7 +28,6 @@ from cartopy.mpl import gridliner
 from matplotlib import ticker
 from matplotlib.collections import LineCollection
 from matplotlib.colors import ListedColormap
-
 from opendrift.models.leeway import Leeway
 from opendrift.readers import reader_global_landmask
 from opendrift.readers.reader_netCDF_CF_generic import Reader

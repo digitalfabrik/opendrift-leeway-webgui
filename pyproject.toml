@@ -70,6 +70,7 @@ ignore = []
 
 [tool.ruff.lint.isort]
 known-first-party = ["opendrift_leeway_webgui"]
+known-third-party = ["opendrift"]
 
 [tool.bumpver]
 current_version = "2024.1.0"
