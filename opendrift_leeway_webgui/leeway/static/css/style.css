@@ -487,7 +487,84 @@ table.tg tr:hover td {
   margin: -1.3em 0 0 4px !important;
 }
 
+table.sp-patterns tbody tr {
+  cursor: pointer;
+}
+
+table.sp-patterns tbody tr:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Radio button like marker in front of the pattern name */
+table.sp-patterns tbody td:first-child::before {
+  content: "";
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-right: 0.6rem;
+  border: 2px solid var(--text-muted);
+  border-radius: 50%;
+  vertical-align: -0.05rem;
+}
+
 table.data-table tr.sp-selected td {
-  background: #eaf4fb;
+  background: #d6eaf8;
   font-weight: 600;
+}
+
+table.sp-patterns tr.sp-selected td:first-child {
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+table.sp-patterns tr.sp-selected td:first-child::before {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+.sp-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+.sp-info-button {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--accent);
+  font: italic 700 0.8rem/1 Georgia, "Times New Roman", serif;
+  cursor: pointer;
+}
+
+.sp-info-button:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.sp-popover {
+  /* The reset at the top of this file removes the margin that centres a popover */
+  margin: auto;
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.sp-popover::backdrop {
+  background: rgba(17, 30, 48, 0.35);
+}
+
+.sp-popover p {
+  font-size: 0.9rem;
 }

@@ -678,7 +678,6 @@
       spacing: element("sp-spacing"),
       sweepWidth: element("sp-sweep-width"),
       containment: element("sp-containment"),
-      pattern: element("sp-pattern"),
       background: element("sp-background"),
     };
     const status = element("sp-status");
@@ -691,6 +690,8 @@
     let fitted = false;
     // The plan shown at the moment, for the GPX export
     let current = null;
+    // The pattern shown on the map, chosen by clicking a row of the pattern table
+    let selectedId = SearchPattern.PATTERNS[0].id;
     // Legend text about stranded objects, set when the particles are drawn
     let strandedNote = "";
 
@@ -837,26 +838,49 @@
       return [vesselLatLng].concat(route);
     }
 
-    function fillSummary(results, selectedId) {
+    function selectPattern(id) {
+      selectedId = id;
+      update();
+      // Updating rebuilds the rows, so give the focus back to the chosen one
+      const row = summary.querySelector('tr[data-pattern="' + id + '"]');
+      if (row) row.focus();
+    }
+
+    /* The rows of the pattern table select the pattern shown on the map */
+    function fillSummary(results) {
       summary.replaceChildren();
-      for (const result of results) {
+      for (const pattern of SearchPattern.PATTERNS) {
+        const result = results === null ? null : results.find((candidate) => candidate.id === pattern.id);
         const row = summary.insertRow();
-        if (result.id === selectedId) row.className = "sp-selected";
-        const cells = result.ok
-          ? [
-              result.name,
-              formatDuration(result.transit),
-              formatDuration(result.search),
-              formatDuration(result.total),
-              formatUtc(model.t0 + result.tEnd * MS_PER_HOUR),
-              result.length.toFixed(1) + " nm",
-              Math.round(result.swept * 100) + " %",
-            ]
-          : [result.name, result.reason];
+        row.dataset.pattern = pattern.id;
+        row.tabIndex = 0;
+        row.setAttribute("aria-selected", pattern.id === selectedId ? "true" : "false");
+        if (pattern.id === selectedId) row.className = "sp-selected";
+        row.addEventListener("click", () => selectPattern(pattern.id));
+        row.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            selectPattern(pattern.id);
+          }
+        });
+        let cells = [pattern.name, "–", "–", "–", "–", "–", "–"];
+        if (result !== null) {
+          cells = result.ok
+            ? [
+                pattern.name,
+                formatDuration(result.transit),
+                formatDuration(result.search),
+                formatDuration(result.total),
+                formatUtc(model.t0 + result.tEnd * MS_PER_HOUR),
+                result.length.toFixed(1) + " nm",
+                Math.round(result.swept * 100) + " %",
+              ]
+            : [pattern.name, result.reason];
+        }
         cells.forEach((text, index) => {
           const cell = row.insertCell();
           cell.textContent = text;
-          if (!result.ok && index === 1) cell.colSpan = 6;
+          if (cells.length === 2 && index === 1) cell.colSpan = 6;
         });
       }
     }
@@ -920,15 +944,12 @@
       if (model === null) return;
       planLayer.clearLayers();
       setCurrent(null);
-      summary.replaceChildren();
       waypointTable.replaceChildren();
       setMessage(warning, "");
       const values = readInputs();
       const problem = validate(values);
-      for (const option of inputs.pattern.options) {
-        option.textContent = SearchPattern.PATTERNS.find((pattern) => pattern.id === option.value).name;
-      }
       if (problem !== "") {
+        fillSummary(null);
         setMessage(status, problem);
         drawCloud(SearchPattern.endHours(model), null);
         legend.textContent =
@@ -949,12 +970,8 @@
         result.name = pattern.name;
         return result;
       });
-      for (const option of inputs.pattern.options) {
-        const result = results.find((candidate) => candidate.id === option.value);
-        option.textContent = result.name + " – " + (result.ok ? formatDuration(result.total) : "not possible");
-      }
-      const selected = results.find((result) => result.id === inputs.pattern.value);
-      fillSummary(results, selected.id);
+      const selected = results.find((result) => result.id === selectedId);
+      fillSummary(results);
 
       L.circleMarker(toLatLng(vessel), { radius: 7, color: "#1a2e4a", fillColor: "#f1c40f", fillOpacity: 1 })
         .bindTooltip("Vessel")
@@ -1006,12 +1023,6 @@
       map.fitBounds(bounds.pad(0.1));
     }
 
-    for (const pattern of SearchPattern.PATTERNS) {
-      const option = document.createElement("option");
-      option.value = pattern.id;
-      option.textContent = pattern.name;
-      inputs.pattern.appendChild(option);
-    }
     inputs.time.value = inputTimeValue(Date.now());
     Object.values(inputs).forEach((input) => {
       if (input !== inputs.background) input.addEventListener("input", update);

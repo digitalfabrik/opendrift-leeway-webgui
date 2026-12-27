@@ -53,7 +53,13 @@
                     <input type="number" id="sp-spacing" step="any" min="0" value="0.5" />
                 </div>
                 <div class="sp-field">
-                    <label for="sp-sweep-width">Sweep width (nautical miles):</label>
+                    <span class="sp-label">
+                        <label for="sp-sweep-width">Sweep width (nautical miles):</label>
+                        <button type="button"
+                                class="sp-info-button"
+                                popovertarget="sp-sweep-width-info"
+                                aria-label="About the sweep width">i</button>
+                    </span>
                     <input type="number" id="sp-sweep-width" step="any" min="0" value="0.5" />
                 </div>
                 <div class="sp-field">
@@ -65,10 +71,27 @@
                            max="99"
                            value="90" />
                 </div>
-                <div class="sp-field">
-                    <label for="sp-pattern">Search pattern:</label>
-                    <select id="sp-pattern"></select>
-                </div>
+            </div>
+            <div id="sp-sweep-width-info" class="sp-popover" popover>
+                <h3>Sweep width</h3>
+                <p>
+                    The sweep width is the width of the strip along the track of the vessel in which the search object is
+                    effectively detected. It is a measure of how well the object can be seen and not a maximum detection
+                    range: as many objects are missed inside the strip as are detected outside of it.
+                </p>
+                <p>
+                    It depends on the type and size of the search object, the meteorological visibility, wind and sea
+                    state, the height of eye of the lookouts, daylight and the fatigue of the crew.
+                </p>
+                <p>
+                    On this page, the sweep width does not change the search pattern. It is only used for the "Positions
+                    swept" column. The distance between the legs is set with the track spacing. A track spacing equal to
+                    the sweep width is the usual choice. A larger track spacing shortens the search but leaves gaps.
+                </p>
+                <button type="button"
+                        class="sp-button"
+                        popovertarget="sp-sweep-width-info"
+                        popovertargetaction="hide">Close</button>
             </div>
             <p class="sp-actions">
                 <button type="button" id="sp-gps" class="sp-button">Use position of this device</button>
@@ -80,10 +103,9 @@
             </p>
             <p id="sp-status" class="sp-status">Loading simulation result …</p>
             <p id="sp-warning" class="sp-warning" hidden></p>
-            <div id="sp-map" class="sp-map"></div>
-            <p id="sp-legend" class="sp-legend"></p>
             <h3>Patterns</h3>
-            <table class="data-table">
+            <p class="sp-legend">Select a row to show that pattern on the map and in the waypoint list.</p>
+            <table class="data-table sp-patterns">
                 <thead>
                     <tr>
                         <th>Pattern</th>
@@ -98,6 +120,8 @@
                 <tbody id="sp-summary">
                 </tbody>
             </table>
+            <div id="sp-map" class="sp-map"></div>
+            <p id="sp-legend" class="sp-legend"></p>
             <h3>Waypoints of the selected pattern</h3>
             <table class="data-table">
                 <thead>
