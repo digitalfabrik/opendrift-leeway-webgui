@@ -135,8 +135,9 @@ def main():  # noqa: C901
     ds = simulation.run(duration=timedelta(hours=args.duration), time_step=600, outfile=f"{outfile}.nc")
 
     # Plotting results
-    lon = ds["lon"].values
-    lat = ds["lat"].values
+    # OpenDrift stores positions as float32, which is too imprecise for arc second tick labels
+    lon = ds["lon"].values.astype(np.float64)
+    lat = ds["lat"].values.astype(np.float64)
     lon[lon == 0] = np.nan
     lat[lat == 0] = np.nan
 
@@ -238,26 +239,26 @@ def main():  # noqa: C901
     y_step = 1 / 60
     y_step_div = 10
 
-    x_ticks = np.arange(extent[0], extent[1], x_step)
-    y_ticks = np.arange(extent[2], extent[3], y_step)
+    x_ticks = get_ticks(extent[0], extent[1], x_step)
+    y_ticks = get_ticks(extent[2], extent[3], y_step)
 
     # check if too many grid lines:
     if len(x_ticks) > 100:  # a line every 5 minutes
         x_step = 1 / 12
         x_step_div = 5
-        x_ticks = np.arange(extent[0], extent[1], x_step)
+        x_ticks = get_ticks(extent[0], extent[1], x_step)
     if len(y_ticks) > 100:
         y_step = 1 / 12
         y_step_div = 5
-        y_ticks = np.arange(extent[2], extent[3], y_step)
+        y_ticks = get_ticks(extent[2], extent[3], y_step)
     if len(x_ticks) > 100:  # a line every 10 minutes
         x_step = 1 / 6
         x_step_div = 10
-        x_ticks = np.arange(extent[0], extent[1], x_step)
+        x_ticks = get_ticks(extent[0], extent[1], x_step)
     if len(y_ticks) > 100:
         y_step = 1 / 6
         y_step_div = 10
-        y_ticks = np.arange(extent[2], extent[3], y_step)
+        y_ticks = get_ticks(extent[2], extent[3], y_step)
 
     xloc = ticker.FixedLocator(x_ticks)
     yloc = ticker.FixedLocator(y_ticks)
@@ -345,6 +346,24 @@ def ceil_min(decimal):
     minutes = (decimal - deg) * 60
     minutes = np.ceil(minutes)
     return deg + (minutes / 60)
+
+
+def get_ticks(start, stop, step):
+    """
+    Get grid line positions between start and stop (both inclusive), rounded to
+    whole arc seconds to avoid labels like 43°1′60″ caused by floating point errors
+
+    :param start: first grid line position in degrees
+    :type start: float
+    :param stop: last grid line position in degrees
+    :type stop: float
+    :param step: distance between grid lines in degrees
+    :type step: float
+    :return: grid line positions in degrees
+    :rtype: numpy.ndarray
+    """
+    ticks = np.arange(start, stop + step / 2, step)
+    return np.round(ticks * 3600) / 3600
 
 
 def get_zebra_line(points, gcrs):
