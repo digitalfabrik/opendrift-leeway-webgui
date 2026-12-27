@@ -544,14 +544,15 @@
   }
 
   /**
-   * Export a planned pattern as GPX 1.1 route. The route starts at the vessel position,
-   * followed by the commence search point (CSP) and the waypoints of the pattern.
+   * Export a planned pattern as GPX 1.1 route. The route starts at the commence search
+   * point (CSP), followed by the waypoints of the pattern. The vessel position is not
+   * part of the route, as plotters navigate to the first waypoint from where they are.
    *
    * options: {name, created (ms), opencpn (bool), guid (function returning a unique id)}.
    * With `opencpn`, the route carries the OpenCPN extensions (planned speed, departure, symbols).
    */
   function toGpx(model, vessel, result, options) {
-    const routePoints = [{ x: vessel.x, y: vessel.y, t: vessel.t, name: "START" }];
+    const routePoints = [];
     result.points.forEach((point, index) => {
       const name = index === 0 ? "CSP" : "WP" + String(index).padStart(2, "0");
       routePoints.push({ x: point.x, y: point.y, t: point.t, name: name });
@@ -584,12 +585,12 @@
       lines.push("    <extensions>");
       lines.push("      <opencpn:guid>" + escapeXml(options.guid()) + "</opencpn:guid>");
       lines.push("      <opencpn:viz>1</opencpn:viz>");
-      lines.push("      <opencpn:start>START</opencpn:start>");
+      lines.push("      <opencpn:start>CSP</opencpn:start>");
       lines.push("      <opencpn:end>" + routePoints[routePoints.length - 1].name + "</opencpn:end>");
       lines.push("      <opencpn:planned_speed>" + vessel.speed.toFixed(2) + "</opencpn:planned_speed>");
       lines.push(
         "      <opencpn:planned_departure>" +
-          isoTime(model.t0 + vessel.t * MS_PER_HOUR) +
+          isoTime(model.t0 + result.tStart * MS_PER_HOUR) +
           "</opencpn:planned_departure>",
       );
       lines.push("      <opencpn:time_display>UTC</opencpn:time_display>");
