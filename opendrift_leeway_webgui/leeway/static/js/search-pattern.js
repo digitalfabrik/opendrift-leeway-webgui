@@ -18,7 +18,9 @@
 
   /**
    * Convert the simulation GeoJSON into particle positions on a common time grid.
-   * Particles without a position at a time step (stranded) stay at their last position.
+   * A particle whose trajectory ends before the simulation does, or which is marked as
+   * stranded, is no longer afloat from its last position on. It stays there for display
+   * but is left out of the pattern calculation from that time on.
    */
   function parseGeojson(geojson) {
     if (!geojson || geojson.type !== "FeatureCollection" || !Array.isArray(geojson.features)) {
@@ -34,7 +36,7 @@
       const ms = times.map((time) => Date.parse(time));
       if (ms.some(Number.isNaN)) continue;
       ms.forEach((value) => timeSet.add(value));
-      tracks.push({ ms: ms, coordinates: geometry.coordinates });
+      tracks.push({ ms: ms, coordinates: geometry.coordinates, stranded: feature.properties.stranded === true });
     }
     if (tracks.length === 0) throw new Error("no-times");
     const grid = Array.from(timeSet).sort((a, b) => a - b);
@@ -56,6 +58,8 @@
       kx: NM_PER_DEGREE * Math.cos((lat0 * Math.PI) / 180),
       px: [],
       py: [],
+      // Time (hours) from which each particle is no longer afloat, Infinity if it drifts until the end
+      afloatUntil: [],
       meanX: new Float64Array(grid.length),
       meanY: new Float64Array(grid.length),
       tracks: tracks.map((track) => track.coordinates),
@@ -79,12 +83,21 @@
       }
       model.px.push(x);
       model.py.push(y);
+      const last = Math.max.apply(null, track.ms);
+      model.afloatUntil.push(track.stranded || last < grid[grid.length - 1] ? (last - grid[0]) / MS_PER_HOUR : Infinity);
     }
+    // The datum is the mean of the particles afloat. If none is left, it stays where it was.
     for (let i = 0; i < model.n; i += 1) {
+      let count = 0;
       for (let p = 0; p < model.px.length; p += 1) {
-        model.meanX[i] += model.px[p][i] / model.px.length;
-        model.meanY[i] += model.py[p][i] / model.px.length;
+        if (model.hours[i] < model.afloatUntil[p]) {
+          model.meanX[i] += model.px[p][i];
+          model.meanY[i] += model.py[p][i];
+          count += 1;
+        }
       }
+      model.meanX[i] = count > 0 ? model.meanX[i] / count : model.meanX[i - 1];
+      model.meanY[i] = count > 0 ? model.meanY[i] / count : model.meanY[i - 1];
     }
     return model;
   }
@@ -126,16 +139,39 @@
     return { x: interpolate(model.meanX, location), y: interpolate(model.meanY, location) };
   }
 
-  /** Particle positions at time t. */
-  function cloudAt(model, t) {
+  function particlesAt(model, t, afloat) {
     const location = locate(model, t);
-    return model.px.map((x, p) => ({ x: interpolate(x, location), y: interpolate(model.py[p], location) }));
+    const points = [];
+    for (let p = 0; p < model.px.length; p += 1) {
+      if (t < model.afloatUntil[p] === afloat) {
+        points.push({ x: interpolate(model.px[p], location), y: interpolate(model.py[p], location) });
+      }
+    }
+    return points;
   }
 
-  /** Mean, standard deviations along the principal axes and orientation of the particle cloud. */
+  /** Positions of the particles still afloat at time t. */
+  function cloudAt(model, t) {
+    return particlesAt(model, t, true);
+  }
+
+  /** Positions of the particles that stranded (or otherwise left the simulation) by time t. */
+  function strandedAt(model, t) {
+    return particlesAt(model, t, false);
+  }
+
+  /**
+   * Mean, standard deviations along the principal axes and orientation of the particles afloat.
+   * Returns null if no particle is afloat at time t.
+   */
   function cloudStats(model, t) {
     const points = cloudAt(model, t);
-    const mean = datumAt(model, t);
+    if (points.length === 0) return null;
+    const mean = { x: 0, y: 0 };
+    for (const point of points) {
+      mean.x += point.x / points.length;
+      mean.y += point.y / points.length;
+    }
     let sxx = 0;
     let syy = 0;
     let sxy = 0;
@@ -349,11 +385,14 @@
   }
 
   /**
-   * Share of particles that come within half the sweep width of the vessel
-   * while it sails the search legs. Vessel and particles both move.
+   * Share of the particles afloat at the start of the search that come within half the
+   * sweep width of the vessel while it sails the search legs. Vessel and particles both
+   * move. A particle that strands during the search can only be found before it strands.
    */
   function sweptShare(model, points, sweepWidth) {
     const count = model.px.length;
+    const afloat = model.afloatUntil.filter((until) => points[0].t < until).length;
+    if (afloat === 0) return 0;
     const closest = new Float64Array(count).fill(Infinity);
     for (let j = 0; j + 1 < points.length; j += 1) {
       const start = points[j];
@@ -373,6 +412,7 @@
         const locationA = locate(model, breaks[k]);
         const locationB = locate(model, breaks[k + 1]);
         for (let p = 0; p < count; p += 1) {
+          if (breaks[k] >= model.afloatUntil[p]) continue;
           const distance = distanceToOrigin(
             interpolate(model.px[p], locationA) - vesselA.x,
             interpolate(model.py[p], locationA) - vesselA.y,
@@ -387,7 +427,7 @@
     for (let p = 0; p < count; p += 1) {
       if (closest[p] <= sweepWidth / 2) swept += 1;
     }
-    return swept / count;
+    return swept / afloat;
   }
 
   function pathLength(points) {
@@ -405,6 +445,8 @@
     { id: "creeping-line", name: "Creeping line (CS)", build: creepingLinePattern },
     { id: "track-line", name: "Track line (TS)", build: null },
   ];
+
+  const STRANDED_REASON = "All simulated objects have stranded by the time of the search.";
 
   /**
    * Plan one pattern.
@@ -432,11 +474,13 @@
       points = sail(model, vessel, waypoints);
       if (points === null) return { ok: false, reason: "The vessel is too slow to sail this pattern." };
       stats = cloudStats(model, tArrival);
+      if (stats === null) return { ok: false, reason: STRANDED_REASON };
       coversUntil = tArrival;
     } else {
       // The area depends on the time of the search and vice versa, so iterate a few times
       for (let iteration = 0; iteration < 3; iteration += 1) {
         stats = cloudStats(model, tReference);
+        if (stats === null) return { ok: false, reason: STRANDED_REASON };
         area = {
           a: Math.max(sigmas * stats.sigma1, options.spacing / 2),
           b: Math.max(sigmas * stats.sigma2, options.spacing / 2),
@@ -461,6 +505,7 @@
         tReference = (points[0].t + points[points.length - 1].t) / 2;
       }
       stats = cloudStats(model, tReference);
+      if (stats === null) return { ok: false, reason: STRANDED_REASON };
       coversUntil = points[points.length - 1].t;
     }
 
@@ -579,6 +624,7 @@
     endHours: endHours,
     datumAt: datumAt,
     cloudAt: cloudAt,
+    strandedAt: strandedAt,
     cloudStats: cloudStats,
     intercept: intercept,
     sail: sail,
@@ -644,6 +690,8 @@
     let fitted = false;
     // The plan shown at the moment, for the GPX export
     let current = null;
+    // Legend text about stranded objects, set when the particles are drawn
+    let strandedNote = "";
 
     const map = L.map("sp-map", { preferCanvas: true, zoomSnap: 0.25 });
     map.setView([0, 0], 2);
@@ -730,6 +778,24 @@
     }
 
     function drawCloud(t, result) {
+      const stranded = SearchPattern.strandedAt(model, t);
+      for (const point of stranded) {
+        L.circleMarker(toLatLng(point), {
+          radius: 3,
+          color: "#34495e",
+          weight: 1.5,
+          fill: false,
+          interactive: false,
+        }).addTo(planLayer);
+      }
+      strandedNote =
+        stranded.length === 0
+          ? ""
+          : " Grey rings: " +
+            stranded.length +
+            " of " +
+            model.px.length +
+            " simulated objects have stranded by then and are not part of the search.";
       for (const point of SearchPattern.cloudAt(model, t)) {
         L.circleMarker(toLatLng(point), {
           radius: 2.5,
@@ -867,7 +933,8 @@
         legend.textContent =
           "Red dots: simulated positions at the end of the simulation (" +
           formatUtc(model.t0 + SearchPattern.endHours(model) * MS_PER_HOUR) +
-          ").";
+          ")." +
+          strandedNote;
         return;
       }
       setMessage(status, "");
@@ -897,7 +964,7 @@
       if (!selected.ok) {
         messages.push(selected.reason);
         drawCloud(SearchPattern.endHours(model), null);
-        legend.textContent = "Red dots: simulated positions at the end of the simulation.";
+        legend.textContent = "Red dots: simulated positions at the end of the simulation." + strandedNote;
       } else {
         drawCloud(selected.tReference, selected);
         const extent = drawPlan(vessel, selected);
@@ -907,7 +974,8 @@
           "Red dots: simulated positions at " +
           formatUtc(model.t0 + selected.tReference * MS_PER_HOUR) +
           (selected.area ? " (middle of the search) with the search area." : " (arrival at the drift track).") +
-          " Dashed: transit. Blue: search track over ground.";
+          " Dashed: transit. Blue: search track over ground." +
+          strandedNote;
         if (selected.beyondSimulation) {
           messages.push(
             "This pattern needs drift data until " +
