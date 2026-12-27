@@ -143,7 +143,7 @@ def main():  # noqa: C901
 
     times = [f"{np.datetime_as_string(time, unit='s')}Z" for time in ds["time"].values]
 
-    geojson = trajectories_to_geojson(lon, lat, times)
+    geojson = trajectories_to_geojson(lon, lat, times, stranded_trajectories(ds["status"]))
 
     crs = ccrs.Mercator()  # Mercator projection to have angle true projection
     gcrs = ccrs.PlateCarree(globe=crs.globe)  # PlateCarree for straight lines
@@ -380,14 +380,31 @@ def get_zebra_line(points, gcrs):
     return lc
 
 
-def trajectories_to_geojson(lon, lat, times):
+def stranded_trajectories(status):
+    """
+    Determine which particles stranded during the simulation.
+
+    :param status: status variable of the simulation result with dimensions (trajectories, time steps)
+    :type status: xarray.DataArray
+    :return: one boolean per trajectory, true if the particle stranded
+    :rtype: numpy.ndarray
+    """
+    meanings = str(status.attrs.get("flag_meanings", "")).split()
+    values = np.atleast_1d(status.attrs.get("flag_values", []))
+    if "stranded" not in meanings or len(values) != len(meanings):
+        return np.zeros(status.shape[0], dtype=bool)
+    return (status.values == values[meanings.index("stranded")]).any(axis=1)
+
+
+def trajectories_to_geojson(lon, lat, times, stranded):
     """
     Convert particle trajectories to a GeoJSON FeatureCollection of LineStrings.
 
     Each feature is the trajectory of one particle. Its ``times`` property holds one
     UTC timestamp per coordinate, so that ``coordinates[i]`` is the particle position
     at ``times[i]``. Time steps without a valid position (e.g. after stranding) are
-    left out of both lists.
+    left out of both lists. The ``stranded`` property tells whether the particle
+    stranded; in that case, the last coordinate is the position where it stranded.
 
     :param lon: longitudes of shape (trajectories, time steps), NaN where invalid
     :type lon: numpy.ndarray
@@ -395,11 +412,13 @@ def trajectories_to_geojson(lon, lat, times):
     :type lat: numpy.ndarray
     :param times: ISO 8601 timestamps of the time steps
     :type times: list
+    :param stranded: one boolean per trajectory, true if the particle stranded
+    :type stranded: numpy.ndarray
     :return: GeoJSON FeatureCollection
     :rtype: dict
     """
     features = []
-    for lon_row, lat_row in zip(lon, lat):
+    for lon_row, lat_row, is_stranded in zip(lon, lat, stranded):
         valid = np.isfinite(lon_row) & np.isfinite(lat_row)
         # A LineString needs at least two positions
         if valid.sum() < 2:
@@ -411,7 +430,10 @@ def trajectories_to_geojson(lon, lat, times):
                     "type": "LineString",
                     "coordinates": [[float(lo), float(la)] for lo, la in zip(lon_row[valid], lat_row[valid])],
                 },
-                "properties": {"times": [time for time, is_valid in zip(times, valid) if is_valid]},
+                "properties": {
+                    "times": [time for time, is_valid in zip(times, valid) if is_valid],
+                    "stranded": bool(is_stranded),
+                },
             }
         )
 
