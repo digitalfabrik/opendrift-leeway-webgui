@@ -94,6 +94,12 @@ class LeewaySimulationDetailView(LoginRequiredMixin, DetailView):
 
     model = LeewaySimulation
 
+    def get_queryset(self):
+        """
+        Only return simulations of the current user to prevent viewing other users' simulations
+        """
+        return super().get_queryset().filter(user=self.request.user)
+
 
 class LeewaySimulationDeleteView(LoginRequiredMixin, DeleteView):
     """
