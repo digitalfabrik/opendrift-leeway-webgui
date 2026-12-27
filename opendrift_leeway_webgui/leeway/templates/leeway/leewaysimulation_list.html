@@ -30,6 +30,9 @@
                     {% endif %}
                     {% if simulation.img %}<a href="{{ simulation.img.url }}">Image</a>{% endif %}
                     {% if simulation.geojson %}<a href="{{ simulation.geojson.url }}">GeoJSON</a>{% endif %}
+                    {% if simulation.geojson %}
+                        <a href="{% url "simulation_search_pattern" pk=simulation.pk %}">Search Pattern</a>
+                    {% endif %}
                     {% if simulation.netcdf %}<a href="{{ simulation.netcdf.url }}">NetCDF</a>{% endif %}
                     <a href="{% url "simulation_delete" pk=simulation.pk %}">Delete</a>
                 </td>

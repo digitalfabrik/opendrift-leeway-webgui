@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% load static %}
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}" />
+{% endblock extra_head %}
+{% block content %}
+    <h2>Search Pattern for {{ object.name|default:object.uuid }}</h2>
+    {% if not object.geojson %}
+        <p>This simulation has no result yet. Search patterns can be planned once the simulation is finished.</p>
+    {% else %}
+        <p>
+            Enter the current position and speed of the search vessel. All patterns are recalculated on every change and
+            move with the simulated drift. Update the position, time and speed whenever they change.
+        </p>
+        <div id="search-pattern"
+             data-name="{{ object.name|default:object.uuid }}"
+             data-geojson-url="{{ object.geojson.url }}"
+             data-background-url="https://sgx.geodatenzentrum.de/wms_topplus_open"
+             data-background-layers="web"
+             data-background-attribution="Kartendarstellung: © Bundesamt für Kartographie und Geodäsie">
+            <div class="sp-form">
+                <div class="sp-field">
+                    <label for="sp-latitude">Vessel latitude (decimal degrees):</label>
+                    <input type="number"
+                           id="sp-latitude"
+                           step="any"
+                           min="-90"
+                           max="90"
+                           placeholder="{{ object.latitude|floatformat:4 }}" />
+                </div>
+                <div class="sp-field">
+                    <label for="sp-longitude">Vessel longitude (decimal degrees):</label>
+                    <input type="number"
+                           id="sp-longitude"
+                           step="any"
+                           min="-180"
+                           max="180"
+                           placeholder="{{ object.longitude|floatformat:4 }}" />
+                </div>
+                <div class="sp-field">
+                    <label for="sp-time">Time of position (UTC):</label>
+                    <span class="sp-inline">
+                        <input type="datetime-local" id="sp-time" />
+                        <button type="button" id="sp-now" class="sp-button">Now</button>
+                    </span>
+                </div>
+                <div class="sp-field">
+                    <label for="sp-speed">Vessel speed (knots):</label>
+                    <input type="number" id="sp-speed" step="any" min="0" value="10" />
+                </div>
+                <div class="sp-field">
+                    <label for="sp-spacing">Track spacing (nautical miles):</label>
+                    <input type="number" id="sp-spacing" step="any" min="0" value="0.5" />
+                </div>
+                <div class="sp-field">
+                    <label for="sp-sweep-width">Sweep width (nautical miles):</label>
+                    <input type="number" id="sp-sweep-width" step="any" min="0" value="0.5" />
+                </div>
+                <div class="sp-field">
+                    <label for="sp-containment">Search area covers (% of simulated positions):</label>
+                    <input type="number"
+                           id="sp-containment"
+                           step="1"
+                           min="1"
+                           max="99"
+                           value="90" />
+                </div>
+                <div class="sp-field">
+                    <label for="sp-pattern">Search pattern:</label>
+                    <select id="sp-pattern"></select>
+                </div>
+            </div>
+            <p class="sp-actions">
+                <button type="button" id="sp-gps" class="sp-button">Use position of this device</button>
+                <button type="button" id="sp-fit" class="sp-button">Zoom to fit</button>
+                <label class="sp-checkbox">
+                    <input type="checkbox" id="sp-background" />
+                    Show background map (loads map images from the internet)
+                </label>
+            </p>
+            <p id="sp-status" class="sp-status">Loading simulation result …</p>
+            <p id="sp-warning" class="sp-warning" hidden></p>
+            <div id="sp-map" class="sp-map"></div>
+            <p id="sp-legend" class="sp-legend"></p>
+            <h3>Patterns</h3>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Pattern</th>
+                        <th>Transit</th>
+                        <th>Search</th>
+                        <th>Total</th>
+                        <th>Completed</th>
+                        <th>Search track</th>
+                        <th>Positions swept</th>
+                    </tr>
+                </thead>
+                <tbody id="sp-summary">
+                </tbody>
+            </table>
+            <h3>Waypoints of the selected pattern</h3>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Waypoint</th>
+                        <th>Latitude</th>
+                        <th>Longitude</th>
+                        <th>Course</th>
+                        <th>Distance</th>
+                        <th>Arrival</th>
+                    </tr>
+                </thead>
+                <tbody id="sp-waypoints">
+                </tbody>
+            </table>
+            <p class="sp-actions">
+                <button type="button" id="sp-gpx" class="sp-button" disabled>Download GPX</button>
+                <button type="button" id="sp-gpx-opencpn" class="sp-button" disabled>Download GPX for OpenCPN</button>
+            </p>
+            <p class="sp-legend">
+                Waypoints are positions over ground and already include the simulated drift during the search. CSP is the
+                commence search point. The GPX files contain the selected pattern as a route from the vessel position.
+                Download them again after changing position, time or speed. Courses are true courses over ground. "Positions swept" is the share of simulated
+                positions that pass within half the sweep width of the vessel. Take the sweep width for the search object,
+                visibility and height of eye from the IAMSAR manual. This plan is a decision aid and does not replace
+                coordination with the responsible rescue coordination centre.
+            </p>
+        </div>
+    {% endif %}
+{% endblock content %}
+{% block extra_scripts %}
+    {% if object.geojson %}
+        <script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+        <script src="{% static 'js/search-pattern.js' %}"></script>
+    {% endif %}
+{% endblock extra_scripts %}

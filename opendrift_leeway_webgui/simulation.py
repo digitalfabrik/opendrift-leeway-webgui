@@ -140,9 +140,9 @@ def main():  # noqa: C901
     lon[lon == 0] = np.nan
     lat[lat == 0] = np.nan
 
-    segments = [[(float(lo), float(la)) for lo, la in zip(lon_row, lat_row)] for lon_row, lat_row in zip(lon, lat)]
+    times = [f"{np.datetime_as_string(time, unit='s')}Z" for time in ds["time"].values]
 
-    geojson = segments_to_geojson(segments)
+    geojson = trajectories_to_geojson(lon, lat, times)
 
     crs = ccrs.Mercator()  # Mercator projection to have angle true projection
     gcrs = ccrs.PlateCarree(globe=crs.globe)  # PlateCarree for straight lines
@@ -361,19 +361,42 @@ def get_zebra_line(points, gcrs):
     return lc
 
 
-def segments_to_geojson(segments):
+def trajectories_to_geojson(lon, lat, times):
     """
-    Convert a list of segments to a GeoJSON GeometryCollection of LineStrings.
+    Convert particle trajectories to a GeoJSON FeatureCollection of LineStrings.
 
-    Parameters:
-        segments: list of shape (N, 2+) where each element is a list of (lon, lat) points
+    Each feature is the trajectory of one particle. Its ``times`` property holds one
+    UTC timestamp per coordinate, so that ``coordinates[i]`` is the particle position
+    at ``times[i]``. Time steps without a valid position (e.g. after stranding) are
+    left out of both lists.
 
-    Returns:
-        dict: GeoJSON GeometryCollection
+    :param lon: longitudes of shape (trajectories, time steps), NaN where invalid
+    :type lon: numpy.ndarray
+    :param lat: latitudes of shape (trajectories, time steps), NaN where invalid
+    :type lat: numpy.ndarray
+    :param times: ISO 8601 timestamps of the time steps
+    :type times: list
+    :return: GeoJSON FeatureCollection
+    :rtype: dict
     """
-    geometries = [{"type": "LineString", "coordinates": [list(point) for point in line]} for line in segments]
+    features = []
+    for lon_row, lat_row in zip(lon, lat):
+        valid = np.isfinite(lon_row) & np.isfinite(lat_row)
+        # A LineString needs at least two positions
+        if valid.sum() < 2:
+            continue
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [[float(lo), float(la)] for lo, la in zip(lon_row[valid], lat_row[valid])],
+                },
+                "properties": {"times": [time for time, is_valid in zip(times, valid) if is_valid]},
+            }
+        )
 
-    return {"type": "GeometryCollection", "geometries": geometries}
+    return {"type": "FeatureCollection", "features": features}
 
 
 if __name__ == "__main__":

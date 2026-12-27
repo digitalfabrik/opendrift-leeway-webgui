@@ -14,6 +14,7 @@ from .views import (
     LeewaySimulationDetailView,
     LeewaySimulationDocumentation,
     LeewaySimulationListView,
+    LeewaySimulationSearchPatternView,
     RegistrationView,
     SimulationFileView,
     WebhookCreateView,
@@ -40,6 +41,11 @@ urlpatterns = [
                     "<pk>/",
                     LeewaySimulationDetailView.as_view(),
                     name="simulation_detail",
+                ),
+                path(
+                    "<pk>/search-pattern/",
+                    LeewaySimulationSearchPatternView.as_view(),
+                    name="simulation_search_pattern",
                 ),
                 path(
                     "<pk>/delete/",

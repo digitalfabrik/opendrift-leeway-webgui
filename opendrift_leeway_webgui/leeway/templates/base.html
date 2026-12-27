@@ -12,6 +12,8 @@
               content="OpenDrift, Leeway, SAR, Search, Rescue, Simulation, Drift" />
         <title>Leeway Simulation</title>
         <link rel="stylesheet" href="{% static 'css/style.css' %}" />
+        {% block extra_head %}
+        {% endblock extra_head %}
     </head>
     <body>
         <header>
@@ -46,5 +48,7 @@
                 {% endblock content %}
             </div>
         </main>
+        {% block extra_scripts %}
+        {% endblock extra_scripts %}
     </body>
 </html>
