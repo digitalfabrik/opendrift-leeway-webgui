@@ -374,3 +374,120 @@ table.tg tr:hover td {
   color: #c0392b;
   margin-bottom: 0.5rem;
 }
+
+/* ── Search pattern view ───────────────────────────────────────── */
+.sp-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.sp-field input,
+.sp-field select {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font: inherit;
+  background: #fff;
+  color: var(--text);
+}
+
+.sp-inline {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.sp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+
+.sp-button {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sp-button:hover {
+  background: #eaf4fb;
+}
+
+.sp-button:disabled {
+  border-color: var(--border);
+  color: var(--text-muted);
+  background: #fff;
+  cursor: not-allowed;
+}
+
+.sp-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-weight: normal;
+}
+
+.sp-status,
+.sp-warning {
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--radius);
+  background: #eaf4fb;
+}
+
+.sp-warning {
+  background: #fdf3d7;
+  color: #7a5200;
+}
+
+.sp-inline input {
+  min-width: 0;
+}
+
+.sp-map,
+.sp-map.leaflet-container {
+  height: 65vh;
+  min-height: 320px;
+  max-height: 720px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #f7fafc;
+  /* Stay below the sticky header */
+  z-index: 0;
+}
+
+.sp-legend {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-top: 0.4rem;
+}
+
+.sp-graticule-label {
+  width: auto !important;
+  height: auto !important;
+  white-space: nowrap;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.sp-graticule-lat {
+  margin: -1.1em 0 0 4px !important;
+}
+
+.sp-graticule-lon {
+  margin: -1.3em 0 0 4px !important;
+}
+
+table.data-table tr.sp-selected td {
+  background: #eaf4fb;
+  font-weight: 600;
+}

@@ -101,6 +101,24 @@ class LeewaySimulationDetailView(LoginRequiredMixin, DetailView):
         return super().get_queryset().filter(user=self.request.user)
 
 
+class LeewaySimulationSearchPatternView(LoginRequiredMixin, DetailView):
+    """
+    View for planning search patterns for a search vessel on top of the simulated drift.
+    The patterns are calculated in the browser from the GeoJSON of the simulation.
+    """
+
+    #: The model of this :class:`~django.views.generic.detail.DetailView`
+    model = LeewaySimulation
+    #: The template to render (see :class:`~django.views.generic.base.TemplateResponseMixin`)
+    template_name = "leeway/leewaysimulation_search_pattern.html"
+
+    def get_queryset(self):
+        """
+        Only return simulations of the current user to prevent viewing other users' simulations
+        """
+        return super().get_queryset().filter(user=self.request.user)
+
+
 class LeewaySimulationDeleteView(LoginRequiredMixin, DeleteView):
     """
     View for rendering the simulation details
