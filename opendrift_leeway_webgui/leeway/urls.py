@@ -13,6 +13,7 @@ from .views import (
     LeewaySimulationDeleteView,
     LeewaySimulationDetailView,
     LeewaySimulationDocumentation,
+    LeewaySimulationLatestSearchPatternView,
     LeewaySimulationListView,
     LeewaySimulationSearchPatternView,
     RegistrationView,
@@ -37,6 +38,11 @@ urlpatterns = [
             [
                 path("", LeewaySimulationListView.as_view(), name="simulation_list"),
                 path("new/", LeewaySimulationCreateView.as_view(), name="simulation_form"),
+                path(
+                    "latest/search-pattern/",
+                    LeewaySimulationLatestSearchPatternView.as_view(),
+                    name="simulation_latest_search_pattern",
+                ),
                 path(
                     "<pk>/",
                     LeewaySimulationDetailView.as_view(),

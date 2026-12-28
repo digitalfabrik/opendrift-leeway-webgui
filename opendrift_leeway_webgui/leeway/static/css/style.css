@@ -105,8 +105,76 @@ nav button:hover {
   text-decoration: none;
 }
 
+/* ── User menu (dropdown without JavaScript) ───────────────────── */
+nav .user-menu {
+  position: relative;
+}
+
+nav .user-menu summary {
+  color: #cce0f0;
+  font-size: 0.85rem;
+  font-weight: 500;
+  padding: 0.35rem 0.85rem;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+  white-space: nowrap;
+  line-height: 1.4;
+  list-style: none;
+  user-select: none;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+nav .user-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+nav .user-menu summary::after {
+  content: " ▾";
+}
+
+nav .user-menu summary:hover,
+nav .user-menu[open] summary {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.6);
+  color: #fff;
+}
+
+nav .user-menu-items {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  min-width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0.4rem;
+  background: var(--navy);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+nav .user-menu-items a,
+nav .user-menu-items button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-radius: 8px;
+  background: none;
+}
+
+nav .user-menu-items a:hover,
+nav .user-menu-items button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
 nav .logout-form {
-  display: inline;
+  display: block;
 }
 
 /* ── Main content card ─────────────────────────────────────────── */

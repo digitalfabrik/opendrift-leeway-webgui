@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -86,3 +88,53 @@ def test_search_pattern_only_visible_to_owner(client):
     response = client.get(reverse("simulation_list"))
     assert response.status_code == 200
     assert "<script" not in response.content.decode("utf-8")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_latest_search_pattern_redirect(client):
+    """
+    Test that the "Last Simulation" link redirects to the search pattern view of the
+    latest finished simulation of the current user
+    """
+    user_model = get_user_model()
+    owner = user_model.objects.create_user(username="owner", password="owner-password")
+    other = user_model.objects.create_user(username="other", password="other-password")
+    latest = reverse("simulation_latest_search_pattern")
+
+    # Anonymous users are redirected to the login page
+    response = client.get(latest)
+    assert response.status_code == 302
+    assert response.url.startswith(reverse("login"))
+
+    # Without a finished simulation, the user is redirected to the simulation list
+    client.force_login(owner)
+    LeewaySimulation.objects.create(user=owner, latitude=33.97, longitude=11.35)
+    response = client.get(latest)
+    assert response.status_code == 302
+    assert response.url == reverse("simulation_list")
+
+    def create_finished(user, finished):
+        return LeewaySimulation.objects.create(
+            user=user,
+            latitude=33.97,
+            longitude=11.35,
+            simulation_finished=finished,
+            geojson="result.geojson",
+        )
+
+    older = create_finished(owner, datetime(2026, 1, 1, tzinfo=timezone.utc))
+    newer = create_finished(owner, datetime(2026, 1, 2, tzinfo=timezone.utc))
+    # Failed simulations and simulations of other users are ignored
+    LeewaySimulation.objects.create(
+        user=owner,
+        latitude=33.97,
+        longitude=11.35,
+        simulation_finished=datetime(2026, 1, 3, tzinfo=timezone.utc),
+        traceback="Simulation failed",
+    )
+    create_finished(other, datetime(2026, 1, 4, tzinfo=timezone.utc))
+
+    response = client.get(latest)
+    assert response.status_code == 302
+    assert response.url == reverse("simulation_search_pattern", kwargs={"pk": newer.pk})
+    assert response.url != reverse("simulation_search_pattern", kwargs={"pk": older.pk})

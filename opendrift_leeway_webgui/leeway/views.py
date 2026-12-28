@@ -6,7 +6,7 @@ from django.contrib import auth, messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import FileResponse, Http404, HttpResponseForbidden
 from django.shortcuts import redirect
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.views.generic import TemplateView
 from django.views.generic.base import RedirectView, View
 from django.views.generic.detail import DetailView
@@ -117,6 +117,35 @@ class LeewaySimulationSearchPatternView(LoginRequiredMixin, DetailView):
         Only return simulations of the current user to prevent viewing other users' simulations
         """
         return super().get_queryset().filter(user=self.request.user)
+
+
+class LeewaySimulationLatestSearchPatternView(LoginRequiredMixin, RedirectView):
+    """
+    Redirect to the search pattern view of the latest finished simulation of the current user.
+    If there is no such simulation yet, redirect to the simulation list instead.
+    """
+
+    def get_redirect_url(self, *args, **kwargs):
+        """
+        Determine the latest finished simulation which has a GeoJSON result
+
+        :return: The url of the search pattern view, or of the simulation list as fallback
+        :rtype: str
+        """
+        simulation = (
+            LeewaySimulation.objects.filter(
+                user=self.request.user,
+                simulation_finished__isnull=False,
+                geojson__isnull=False,
+            )
+            .exclude(geojson="")
+            .order_by("-simulation_finished")
+            .first()
+        )
+        if simulation is None:
+            messages.info(self.request, "You do not have a finished simulation yet.")
+            return reverse("simulation_list")
+        return reverse("simulation_search_pattern", kwargs={"pk": simulation.pk})
 
 
 class LeewaySimulationDeleteView(LoginRequiredMixin, DeleteView):
