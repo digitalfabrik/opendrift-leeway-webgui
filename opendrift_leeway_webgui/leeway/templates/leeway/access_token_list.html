@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+    <h2>Access Tokens</h2>
+    <p>
+        Access tokens grant access to all endpoints of the <a href="{% url 'api:v1:swagger-ui' %}">API</a> on your behalf
+        and do not expire. Send a token with every request in the header
+        <code>Authorization: Token &lt;token&gt;</code>. Treat tokens like your password and revoke
+        them when they are no longer needed.
+    </p>
+    {% if new_token %}
+        <div class="messages">
+            <p class="success">
+                Your new access token is <code class="access-token">{{ new_token }}</code>
+                <br />
+                Copy it now, it will not be shown again.
+            </p>
+        </div>
+    {% endif %}
+    {% if access_tokens %}
+        <table class="data-table">
+            <tr>
+                <th>Token</th>
+                <th>Created</th>
+                <th>Expires</th>
+                <th>Actions</th>
+            </tr>
+            {% for access_token in access_tokens %}
+                <tr>
+                    <td>
+                        <code>{{ access_token.token_key }}…</code>
+                    </td>
+                    <td>{{ access_token.created }}</td>
+                    <td>Never</td>
+                    <td>
+                        <form method="post" action="{% url 'access_token_revoke' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="digest" value="{{ access_token.digest }}" />
+                            <button type="submit">Revoke</button>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+        </table>
+    {% else %}
+        <p>No access tokens generated yet.</p>
+    {% endif %}
+    <h3>Generate access token</h3>
+    <form method="post" action="{% url 'access_token_create' %}">
+        {% csrf_token %}
+        <button type="submit">Generate</button>
+    </form>
+{% endblock content %}

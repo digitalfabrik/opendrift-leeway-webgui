@@ -25,14 +25,15 @@
                         <a href="{% url 'simulation_list' %}">My Simulations</a>
                         <a href="{% url 'simulation_latest_search_pattern' %}">Last Simulation</a>
                         <a href="{% url 'simulation_documentation' %}">Help</a>
-                        <a href="https://github.com/digitalfabrik/opendrift-leeway-webgui">Source Code</a>
                         <details class="user-menu">
                             <summary>
                                 {{ user.get_username }}
                             </summary>
                             <div class="user-menu-items">
+                                <a href="{% url 'access_token_list' %}">Access Tokens</a>
                                 <a href="{% url 'webhook_list' %}">Webhooks</a>
                                 <a href="{% url 'password_change' %}">Change Password</a>
+                                <a href="https://github.com/digitalfabrik/opendrift-leeway-webgui">Source Code</a>
                                 <form method="post" action="{% url 'logout' %}" class="logout-form">
                                     {% csrf_token %}
                                     <button type="submit">Logout</button>

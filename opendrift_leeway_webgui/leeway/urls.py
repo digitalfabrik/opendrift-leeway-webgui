@@ -8,6 +8,9 @@ For more information on this file, see :doc:`django:topics/http/urls`.
 from django.urls import include, path
 
 from .views import (
+    AccessTokenCreateView,
+    AccessTokenListView,
+    AccessTokenRevokeView,
     IndexRedirectView,
     LeewaySimulationCreateView,
     LeewaySimulationDeleteView,
@@ -70,6 +73,16 @@ urlpatterns += [
         name="simulation_file",
     ),
     path("accounts/register/<str:token>/", RegistrationView.as_view(), name="register"),
+    path(
+        "access-tokens/",
+        include(
+            [
+                path("", AccessTokenListView.as_view(), name="access_token_list"),
+                path("add/", AccessTokenCreateView.as_view(), name="access_token_create"),
+                path("revoke/", AccessTokenRevokeView.as_view(), name="access_token_revoke"),
+            ]
+        ),
+    ),
     path(
         "webhooks/",
         include(

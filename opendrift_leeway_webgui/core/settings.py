@@ -318,7 +318,10 @@ SPECTACULAR_SETTINGS = {
         "In this documentation, click *Authorize*, enter your credentials under "
         "*basicAuth* to call the login endpoint, then enter `Token <token>` "
         "under *knoxApiToken*.\n\n"
-        "Alternatively, an existing session cookie from the web login is accepted."
+        "Alternatively, generate an access token without expiration date in the web "
+        "interface under *Access Tokens* in the user menu, or use an existing session "
+        "cookie from the web login.\n\n"
+        "Note that `/api/v1/auth/logoutall/` also revokes all access tokens."
     ),
     "VERSION": None,
     "SCHEMA_PATH_PREFIX": "/api(/v[0-9])?",

@@ -691,7 +691,7 @@
     // The plan shown at the moment, for the GPX export
     let current = null;
     // The pattern shown on the map, chosen by clicking a row of the pattern table
-    let selectedId = SearchPattern.PATTERNS[0].id;
+    let selectedId = "parallel-sweep";
     // Legend text about stranded objects, set when the particles are drawn
     let strandedNote = "";
 

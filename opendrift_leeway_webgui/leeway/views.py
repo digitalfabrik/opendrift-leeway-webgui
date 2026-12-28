@@ -12,6 +12,7 @@ from django.views.generic.base import RedirectView, View
 from django.views.generic.detail import DetailView
 from django.views.generic.edit import CreateView, DeleteView
 from django.views.generic.list import ListView
+from knox.models import AuthToken
 
 from .forms import LeewaySimulationForm, RegistrationForm, WebhookForm
 from .models import InvitationToken, LeewaySimulation, Webhook
@@ -291,6 +292,69 @@ class WebhookTestView(LoginRequiredMixin, View):
         deliver_webhook.apply_async([webhook.pk, self.TEST_UUID])
         messages.success(request, f"Test delivery queued for {webhook.url}.")
         return redirect("webhook_list")
+
+
+class AccessTokenListView(LoginRequiredMixin, ListView):
+    """
+    List the current user's API access tokens and provide a button for generating new ones.
+
+    Only tokens without expiration date are listed. Short-lived tokens obtained
+    via the API login endpoint are not shown.
+    """
+
+    #: The model of this :class:`~django.views.generic.list.ListView`
+    model = AuthToken
+    #: The name of the token list in the template context
+    context_object_name = "access_tokens"
+    #: The template to render (see :class:`~django.views.generic.base.TemplateResponseMixin`)
+    template_name = "leeway/access_token_list.html"
+
+    def get_queryset(self):
+        """
+        Only return non-expiring tokens belonging to the current user.
+        """
+        return super().get_queryset().filter(user=self.request.user, expiry__isnull=True).order_by("-created")
+
+
+class AccessTokenCreateView(AccessTokenListView):
+    """
+    Generate a new API access token without expiration date for the current user.
+
+    The token is only stored as a hash, so it is rendered exactly once in the
+    response to this request and cannot be retrieved again afterwards.
+    """
+
+    #: Tokens can only be generated via POST
+    http_method_names = ["post"]
+
+    def post(self, request, *args, **kwargs):
+        """
+        Create the token and re-render the token list including the new plain text token.
+        """
+        _, token = AuthToken.objects.create(user=request.user, expiry=None)
+        # pylint: disable=attribute-defined-outside-init
+        self.object_list = self.get_queryset()
+        response = self.render_to_response(self.get_context_data(new_token=token))
+        response["Cache-Control"] = "no-store"
+        return response
+
+
+class AccessTokenRevokeView(LoginRequiredMixin, View):
+    """
+    Revoke one of the current user's API access tokens.
+    """
+
+    def post(self, request):
+        """
+        Delete the token identified by the submitted digest and redirect back to the token list.
+        """
+        deleted, _ = AuthToken.objects.filter(
+            user=request.user, expiry__isnull=True, digest=request.POST.get("digest", "")
+        ).delete()
+        if not deleted:
+            raise Http404
+        messages.success(request, "Access token revoked.")
+        return redirect("access_token_list")
 
 
 class SimulationFileView(LoginRequiredMixin, View):

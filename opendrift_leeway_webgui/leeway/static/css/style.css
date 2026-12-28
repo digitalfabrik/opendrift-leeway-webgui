@@ -177,6 +177,12 @@ nav .logout-form {
   display: block;
 }
 
+/* ── Access tokens ─────────────────────────────────────────────── */
+.access-token {
+  word-break: break-all;
+  user-select: all;
+}
+
 /* ── Main content card ─────────────────────────────────────────── */
 main {
   flex: 1;

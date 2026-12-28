@@ -24,13 +24,14 @@ The program regularly fetches incoming mails via IMAP and starts simulations fro
 
 API documentation can be found at: https://leeway.tuerantuer.org/api/docs/
 
-Authentication can be provided in two ways:
+Authentication can be provided in three ways:
 1. Via your session cookie, obtained from the normal login
 2. Via an authentication token, can be obtained via [/api/v1/auth/login/](https://leeway.tuerantuer.org/api/v1/docs/#/auth/auth_login_create) using HTTP Basic authentication:
    ```bash
    curl -X POST -u username:password https://leeway.tuerantuer.org/api/v1/auth/login/
    ```
    Send the returned token in the header `Authorization: Token <token>` with subsequent requests.
+3. Via an access token without expiration date, generated in the web interface under *Access Tokens* in the user menu. It is sent in the same `Authorization: Token <token>` header and is valid for all API endpoints until it is revoked.
 
 # Installation
 
