@@ -32,6 +32,21 @@ MAX_WAYPOINTS = 400
 #: Number of corners of the outline of the search area
 AREA_OUTLINE_POINTS = 72
 
+#: How often the time of a leg and the search area at that time are calculated from each other
+LEG_ITERATIONS = 3
+
+#: Limit of the rotation from one leg to the next: the ends of two neighbouring legs are
+#: at most this share of the track spacing closer together or further apart than the spacing
+MAX_LEG_ROTATION = 0.25
+
+#: Direction of the legs relative to the long axis of the search area
+LADDER_TURNS = {
+    # Legs parallel to the long side of the search area
+    "parallel-sweep": 0.0,
+    # Legs parallel to the short side of the search area
+    "creeping-line": math.pi / 2,
+}
+
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 TOO_MANY_LEGS = "Too many legs. Increase the track spacing."
@@ -712,53 +727,157 @@ def expanding_square_pattern(radius, spacing, drift):
     return [waypoints]
 
 
-def ladder_patterns(along, across, spacing, angle):
+def ladder_frame(model, t, sigmas, spacing, turn, previous=None):
     """
-    Ladder of parallel legs covering a rectangle.
+    The rectangle around the search area which a ladder of parallel legs has to cover at
+    time t. The legs follow the long axis of the search area as it turns, but only by a
+    limited angle from one leg to the next. The rectangle always contains the search area,
+    also if the legs lag behind its orientation.
 
-    :param along: The rectangle side parallel to the legs in nautical miles
-    :type along: float
-    :param across: The other rectangle side in nautical miles
-    :type across: float
+    :param model: The model of the drift
+    :type model: DriftModel
+    :param t: Hours after the start of the simulation
+    :type t: float
+    :param sigmas: The number of standard deviations covered by the search area
+    :type sigmas: float
     :param spacing: The distance between the legs in nautical miles
     :type spacing: float
-    :param angle: The direction of the legs
-    :type angle: float
-    :raises PlanningError: If the pattern has too many legs
-    :return: The four variants starting in each corner, each a list of waypoints (x, y, fixed)
+    :param turn: The direction of the legs relative to the long axis of the search area
+    :type turn: float
+    :param previous: The frame of the previous leg, None for the first leg
+    :type previous: tuple
+    :return: The direction of the legs and half the rectangle sides along and across the
+             legs in nautical miles, None if no particle is afloat at time t
+    :rtype: tuple
+    """
+    stats = cloud_stats(model, t)
+    if stats is None:
+        return None
+    angle = stats["theta"] + turn
+    if previous is not None:
+        # An axis has no direction, so it never turns by more than a quarter of a circle
+        change = (angle - previous[0] + math.pi / 2) % math.pi - math.pi / 2
+        limit = MAX_LEG_ROTATION * spacing / previous[1]
+        angle = previous[0] + min(max(change, -limit), limit)
+    cos = math.cos(angle - stats["theta"])
+    sin = math.sin(angle - stats["theta"])
+    half_a = sigmas * stats["sigma1"]
+    half_b = sigmas * stats["sigma2"]
+    return (
+        angle,
+        max(math.hypot(half_a * cos, half_b * sin), spacing / 2),
+        max(math.hypot(half_a * sin, half_b * cos), spacing / 2),
+    )
+
+
+# pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
+def sail_ladder(model, vessel, t_arrival, sigmas, spacing, turn, flip_u=1, flip_v=1):
+    """
+    Sail a ladder of parallel legs across the search area. The search area grows, turns
+    and drifts during the search, so every leg is planned for the search area at the time
+    at which it is sailed: its length and direction follow the area at that time. The
+    distance to the previous leg takes into account that the objects which have not been
+    passed yet spread out with the area.
+
+    :param model: The model of the drift
+    :type model: DriftModel
+    :param vessel: The search vessel
+    :type vessel: Vessel
+    :param t_arrival: Hours at which the vessel could reach the datum, as first estimate
+                      of the time of the first leg
+    :type t_arrival: float
+    :param sigmas: The number of standard deviations covered by the search area
+    :type sigmas: float
+    :param spacing: The distance between the legs in nautical miles
+    :type spacing: float
+    :param turn: The direction of the legs relative to the long axis of the search area
+    :type turn: float
+    :param flip_u: 1 or -1, the end of the first leg at which the search starts
+    :type flip_u: int
+    :param flip_v: 1 or -1, the side of the search area on which the search starts
+    :type flip_v: int
+    :raises PlanningError: If the pattern has too many legs, the vessel is too slow or
+                           no particle is afloat
+    :return: The waypoints over ground with their arrival times as (x, y, hours)
     :rtype: list
     """
-    legs = max(1, math.ceil(across / spacing))
-    if 2 * legs > MAX_WAYPOINTS:
-        raise PlanningError(TOO_MANY_LEGS)
-    half_leg = max(along / 2 - spacing / 2, spacing / 4)
-    variants = []
+    points = []
+    position = vessel
+    frame = None
+    estimate = t_arrival
+    side = -flip_u
+    # Share of the width of the search area (from -1 to 1) up to which it has been searched
+    searched = -1.0
+    while searched < 1 - 1e-9:
+        if len(points) + 2 > MAX_WAYPOINTS:
+            raise PlanningError(TOO_MANY_LEGS)
+        leg = None
+        for _ in range(LEG_ITERATIONS):
+            candidate = ladder_frame(model, estimate, sigmas, spacing, turn, frame)
+            if candidate is None:
+                break
+            angle, along, across = candidate
+            half_leg = max(along - spacing / 2, spacing / 4)
+            # Half the spacing beyond the searched part, but not outside of the search area
+            v = min(searched * across + spacing / 2, across - spacing / 2)
+            waypoints = [
+                (
+                    u * math.cos(angle) - flip_v * v * math.sin(angle),
+                    u * math.sin(angle) + flip_v * v * math.cos(angle),
+                    False,
+                )
+                for u in (side * half_leg, -side * half_leg)
+            ]
+            leg = (candidate, v, sail(model, position, waypoints))
+            estimate = (leg[2][0][2] + leg[2][1][2]) / 2
+        if leg is None:
+            if not points:
+                raise PlanningError(ALL_STRANDED)
+            # Nothing is afloat any more, so the search ends here
+            break
+        frame, v, sailed = leg
+        points += sailed
+        searched = (v + spacing / 2) / frame[2]
+        position = Vessel(sailed[-1][0], sailed[-1][1], sailed[-1][2], vessel.speed)
+        estimate = position.t
+        side = -side
+    return points
+
+
+def plan_ladder(model, vessel, t_arrival, sigmas, spacing, turn):
+    """
+    :param model: The model of the drift
+    :type model: DriftModel
+    :param vessel: The search vessel
+    :type vessel: Vessel
+    :param t_arrival: Hours at which the vessel could reach the datum
+    :type t_arrival: float
+    :param sigmas: The number of standard deviations covered by the search area
+    :type sigmas: float
+    :param spacing: The distance between the legs in nautical miles
+    :type spacing: float
+    :param turn: The direction of the legs relative to the long axis of the search area
+    :type turn: float
+    :raises PlanningError: If the pattern cannot be planned
+    :return: The waypoints (x, y, hours) of the ladder which is completed first, out of
+             the four ladders starting in each corner of the search area
+    :rtype: list
+    """
+    points = None
     for flip_u in (1, -1):
         for flip_v in (1, -1):
-            waypoints = []
-            for i in range(legs):
-                v = (i - (legs - 1) / 2) * spacing * flip_v
-                side = (-1 if i % 2 == 0 else 1) * flip_u
-                for u in (side * half_leg, -side * half_leg):
-                    waypoints.append(
-                        (
-                            u * math.cos(angle) - v * math.sin(angle),
-                            u * math.sin(angle) + v * math.cos(angle),
-                            False,
-                        )
-                    )
-            variants.append(waypoints)
-    return variants
+            candidate = sail_ladder(model, vessel, t_arrival, sigmas, spacing, turn, flip_u, flip_v)
+            if points is None or candidate[-1][2] < points[-1][2]:
+                points = candidate
+    return points
 
 
-def build_pattern(pattern, area, theta, drift, spacing):
+def build_pattern(pattern, area, drift, spacing):
     """
-    :param pattern: The type of the pattern, which must not be the track line search
+    :param pattern: The type of the pattern, an expanding square or a sector search
     :type pattern: Pattern
     :param area: The half axes (a, b) of the search area in nautical miles
     :type area: tuple
-    :param theta: The orientation of the long axis of the search area
-    :type theta: float
     :param drift: The direction in which the datum drifts
     :type drift: float
     :param spacing: The distance between the legs in nautical miles
@@ -771,13 +890,7 @@ def build_pattern(pattern, area, theta, drift, spacing):
         return expanding_square_pattern(area[0], spacing, drift)
     if pattern.id == "sector":
         return sector_pattern(area[0], drift)
-    if pattern.id == "parallel-sweep":
-        # Legs parallel to the long side of the search area
-        return ladder_patterns(2 * area[0], 2 * area[1], spacing, theta)
-    if pattern.id == "creeping-line":
-        # Legs parallel to the short side of the search area
-        return ladder_patterns(2 * area[1], 2 * area[0], spacing, theta + math.pi / 2)
-    raise ValueError(f"Pattern {pattern.id} has no search area")
+    raise ValueError(f"Pattern {pattern.id} is not built around the datum")
 
 
 def simplify(points, tolerance):
@@ -992,6 +1105,18 @@ def plan(model, vessel, options, pattern):
         # These waypoints are fixed over ground
         points = sail(model, vessel, track_line_waypoints(model, t_arrival, options.spacing))
         required_hours = t_arrival
+    elif pattern.id in LADDER_TURNS:
+        # Every leg is planned for the search area at the time at which it is sailed
+        points = plan_ladder(model, vessel, t_arrival, sigmas, options.spacing, LADDER_TURNS[pattern.id])
+        t_reference = (points[0][2] + points[-1][2]) / 2
+        stats = cloud_stats(model, t_reference)
+        if stats is None:
+            raise PlanningError(ALL_STRANDED)
+        area = (
+            max(sigmas * stats["sigma1"], options.spacing / 2),
+            max(sigmas * stats["sigma2"], options.spacing / 2),
+        )
+        required_hours = points[-1][2]
     else:
         # The area depends on the time of the search and vice versa, so iterate a few times
         for _ in range(3):
@@ -1004,7 +1129,7 @@ def plan(model, vessel, options, pattern):
             )
             drift = drift_direction(model, t_reference, stats["theta"])
             points = None
-            for waypoints in build_pattern(pattern, area, stats["theta"], drift, options.spacing):
+            for waypoints in build_pattern(pattern, area, drift, options.spacing):
                 candidate = sail(model, vessel, waypoints)
                 if points is None or candidate[-1][2] < points[-1][2]:
                     points = candidate

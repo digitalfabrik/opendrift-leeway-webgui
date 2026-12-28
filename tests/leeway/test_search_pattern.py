@@ -1,13 +1,15 @@
 """
 Tests of the search pattern calculation.
 
-``data/search_pattern_expected.json`` holds the plans which the former implementation in
-the browser calculated for ``data/search_pattern_drift.geojson``. They guard the
-calculation against unintended changes. If a change is intended, update the file.
+``data/search_pattern_expected.json`` holds the plans for ``data/search_pattern_drift.geojson``.
+They guard the calculation against unintended changes. If a change is intended, update the
+file. The plans were calculated by the former implementation in the browser, except for the
+parallel sweep and the creeping line, whose legs follow the search area over time since.
 """
 
 import itertools
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -224,6 +226,118 @@ def test_all_stranded():
     with pytest.raises(search_pattern.PlanningError) as error:
         search_pattern.plan(model, vessel, search_pattern.Options(1, 1, 0.9), search_pattern.PATTERNS[0])
     assert str(error.value) == search_pattern.ALL_STRANDED
+
+
+def make_spreading_model(turn=0.0, hours=48):
+    """
+    :param turn: The angle in degrees by which the particles turn around the datum per hour
+    :type turn: float
+    :param hours: The length of the simulation in hours
+    :type hours: int
+    :return: The model of particles which drift east and spread out to three times the
+             size they started with, along an ellipse twice as long as wide
+    :rtype: ~opendrift_leeway_webgui.leeway.search_pattern.DriftModel
+    """
+    properties = {"start_time": "2026-12-01T06:00:00Z", "time_step": 3600}
+    tracks = []
+    for k in range(40):
+        radius = 0.5 + 0.5 * (k % 4)
+        u = 2 * radius * math.cos(k * math.pi / 20)
+        v = radius * math.sin(k * math.pi / 20)
+        track = []
+        for hour in range(hours + 1):
+            scale = (1 + 2 * hour / hours) / 60
+            angle = math.radians(turn * hour)
+            x = u * math.cos(angle) - v * math.sin(angle)
+            y = u * math.sin(angle) + v * math.cos(angle)
+            # One degree of longitude is as long as one degree of latitude at the equator
+            track.append([10 + hour / 60 + x * scale, y * scale])
+        tracks.append((track, properties))
+    return search_pattern.parse_geojson(make_geojson(tracks))
+
+
+def relative_legs(model, plan):
+    """
+    :return: The legs of a ladder pattern relative to the drifting datum, each as tuple of
+             the time in the middle of the leg, its length and its direction in degrees
+    :rtype: list
+    """
+    legs = []
+    for start, end in zip(plan.points[::2], plan.points[1::2]):
+        datum_start = search_pattern.datum_at(model, start[2])
+        datum_end = search_pattern.datum_at(model, end[2])
+        dx = (end[0] - datum_end[0]) - (start[0] - datum_start[0])
+        dy = (end[1] - datum_end[1]) - (start[1] - datum_start[1])
+        legs.append(((start[2] + end[2]) / 2, math.hypot(dx, dy), math.degrees(math.atan2(dy, dx)) % 180))
+    return legs
+
+
+@pytest.mark.parametrize("pattern_id,axis", [("parallel-sweep", "sigma1"), ("creeping-line", "sigma2")])
+def test_legs_follow_growing_search_area(pattern_id, axis):
+    """
+    Test that every leg is as long as the search area at the time at which it is sailed
+    """
+    model = make_spreading_model()
+    vessel = search_pattern.make_vessel(model, 0, 10, datetime(2026, 12, 1, 6, tzinfo=timezone.utc), 8)
+    options = search_pattern.Options(0.5, 0.5, 0.9)
+    plan = search_pattern.plan(model, vessel, options, search_pattern.get_pattern(pattern_id))
+    legs = relative_legs(model, plan)
+    assert len(legs) > 5
+    # The search takes long enough for the area to grow considerably
+    assert legs[-1][0] - legs[0][0] > 10
+    assert legs[-1][1] > 1.5 * legs[0][1]
+    for time, length, _ in legs:
+        stats = search_pattern.cloud_stats(model, time)
+        assert length == pytest.approx(2 * plan.sigmas * stats[axis] - options.spacing, rel=0.02)
+    # The legs reach the far side of the area as it is when the search ends
+    stats = search_pattern.cloud_stats(model, plan.t_end)
+    across = plan.sigmas * stats["sigma2" if axis == "sigma1" else "sigma1"]
+    last = plan.points[-1]
+    datum = search_pattern.datum_at(model, last[2])
+    angle = math.radians(legs[-1][2])
+    distance = abs((last[1] - datum[1]) * math.cos(angle) - (last[0] - datum[0]) * math.sin(angle))
+    assert distance == pytest.approx(across - options.spacing / 2, rel=0.05)
+    assert plan.swept > 0.8
+
+
+def test_legs_follow_turning_search_area():
+    """
+    Test that the legs turn with the search area, but only so far that they do not cross
+    """
+    model = make_spreading_model(turn=0.5)
+    vessel = search_pattern.make_vessel(model, 0, 10, datetime(2026, 12, 1, 6, tzinfo=timezone.utc), 8)
+    options = search_pattern.Options(0.5, 0.5, 0.9)
+    plan = search_pattern.plan(model, vessel, options, search_pattern.PATTERNS[2])
+    legs = relative_legs(model, plan)
+    first = math.degrees(search_pattern.cloud_stats(model, legs[0][0])["theta"]) % 180
+    assert legs[0][2] == pytest.approx(first, abs=0.5)
+    # The legs turn in the direction in which the area turns
+    assert legs[-1][2] - legs[0][2] > 2
+    for (_, length, direction), (time, _, following) in zip(legs, legs[1:]):
+        turned = math.radians(following - direction)
+        assert 0 <= turned * length / 2 <= search_pattern.MAX_LEG_ROTATION * options.spacing + 1e-6
+        # The legs never turn further than the search area
+        assert following <= math.degrees(search_pattern.cloud_stats(model, time)["theta"]) % 180 + 0.5
+
+
+def test_ladder_ends_when_nothing_is_afloat():
+    """
+    Test that a ladder pattern ends once all particles have stranded during the search
+    """
+    properties = {"start_time": "2026-12-01T06:00:00Z", "time_step": 3600}
+    stranded = {**properties, "stranded_time": "2026-12-01T10:00:00Z"}
+    tracks = [
+        ([[11 + dx, dy]] * 13, stranded if dx or dy else properties) for dx in (-0.1, 0, 0.1) for dy in (-0.05, 0, 0.05)
+    ]
+    # The last particle afloat leaves the simulation later
+    tracks[4] = (tracks[4][0][:7], properties)
+    model = search_pattern.parse_geojson(make_geojson(tracks))
+    vessel = search_pattern.make_vessel(model, 0, 11, datetime(2026, 12, 1, 6, tzinfo=timezone.utc), 5)
+    plan = search_pattern.plan(model, vessel, search_pattern.Options(0.5, 0.5, 0.9), search_pattern.PATTERNS[2])
+    assert plan.t_start < 6 < plan.t_end
+    # No leg is started after the last particle has left the simulation
+    assert all(start[2] < 6.5 for start in plan.points[::2])
+    assert plan.stats is not None
 
 
 def test_simplify():

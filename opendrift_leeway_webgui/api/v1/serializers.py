@@ -187,7 +187,10 @@ class SearchPatternSerializer(serializers.Serializer):  # pylint: disable=abstra
     search_area = serializers.JSONField(
         required=False,
         allow_null=True,
-        help_text="Outline of the search area as GeoJSON polygon, null for the track line search.",
+        help_text=(
+            "Outline of the search area at `reference_time` as GeoJSON polygon, null for the track line search. "
+            "The area changes during the search and the legs of parallel sweep and creeping line follow it."
+        ),
     )
     required_until = serializers.DateTimeField(
         required=False, help_text="The simulation has to reach at least this far for the plan to be reliable."

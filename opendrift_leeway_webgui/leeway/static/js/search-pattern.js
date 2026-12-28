@@ -352,7 +352,9 @@
           () =>
             "Red dots: simulated positions at " +
             formatUtc(selected.reference_time) +
-            (selected.search_area ? " (middle of the search) with the search area." : " (arrival at the drift track).") +
+            (selected.search_area
+              ? " (middle of the search) with the search area at that time."
+              : " (arrival at the drift track).") +
             " Dashed: transit. Blue: search track over ground.",
         );
         if (selected.beyond_simulation) {
