@@ -16,6 +16,7 @@ from knox.models import AuthToken
 
 from .forms import LeewaySimulationForm, RegistrationForm, WebhookForm
 from .models import InvitationToken, LeewaySimulation, Webhook
+from .search_pattern import PATTERNS
 from .tasks import deliver_webhook, run_leeway_simulation
 
 
@@ -105,7 +106,8 @@ class LeewaySimulationDetailView(LoginRequiredMixin, DetailView):
 class LeewaySimulationSearchPatternView(LoginRequiredMixin, DetailView):
     """
     View for planning search patterns for a search vessel on top of the simulated drift.
-    The patterns are calculated in the browser from the GeoJSON of the simulation.
+    The patterns are calculated by the API (see :mod:`~opendrift_leeway_webgui.leeway.search_pattern`),
+    the page only sends the vessel data to it and draws the response.
     """
 
     #: The model of this :class:`~django.views.generic.detail.DetailView`
@@ -118,6 +120,14 @@ class LeewaySimulationSearchPatternView(LoginRequiredMixin, DetailView):
         Only return simulations of the current user to prevent viewing other users' simulations
         """
         return super().get_queryset().filter(user=self.request.user)
+
+    def get_context_data(self, **kwargs):
+        """
+        Add the available patterns, which are listed before the first response of the API
+        """
+        context = super().get_context_data(**kwargs)
+        context["patterns"] = PATTERNS
+        return context
 
 
 class LeewaySimulationLatestSearchPatternView(LoginRequiredMixin, RedirectView):

@@ -83,6 +83,9 @@ def test_search_pattern_only_visible_to_owner(client):
     assert "search-pattern.js" in content
     assert "leaflet.js" in content
     assert f"/simulation-files/{simulation.uuid}.geojson" in content
+    # The patterns are requested from the API and listed before its first response
+    assert f'data-api-url="/api/v1/simulations/{simulation.uuid}/"' in content
+    assert 'data-pattern="parallel-sweep"' in content
 
     # Other views do not load the map scripts
     response = client.get(reverse("simulation_list"))

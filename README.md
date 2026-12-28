@@ -6,7 +6,7 @@
 
 # About
 
-This projects provides a web service for [OpenDrift](https://github.com/OpenDrift/opendrift) [Leeway](https://opendrift.github.io/choosing_a_model.html) simulations. The goal is to support Search and Rescue operations with drift simulations of persons in water and boats based on sea currents and wind. Simulations can be managed with a web interface or REST API. E-mail can be used to start simulations and receive the result in low bandwidth environments. It is also possible to integrate the service into other tools via the API and webhooks for finished simulations. The results are provided as images (map) and GeoJSON (particle drift trajectories). Additionally, search patterns can be planned based on SAR vessel speed and position.
+This projects provides a web service for [OpenDrift](https://github.com/OpenDrift/opendrift) [Leeway](https://opendrift.github.io/choosing_a_model.html) simulations. The goal is to support Search and Rescue operations with drift simulations of persons in water and boats based on sea currents and wind. Simulations can be managed with a web interface or REST API. E-mail can be used to start simulations and receive the result in low bandwidth environments. It is also possible to integrate the service into other tools via the API and webhooks for finished simulations. The results are provided as images (map) and GeoJSON (particle drift trajectories). Additionally, search patterns can be planned based on SAR vessel speed and position, in the web interface or via the API (including GPX routes for chart plotters).
 
 It is possible to use the service at [leeway.tuerantuer.org](https://leeway.tuerantuer.org).
 
@@ -32,6 +32,17 @@ Authentication can be provided in three ways:
    ```
    Send the returned token in the header `Authorization: Token <token>` with subsequent requests.
 3. Via an access token without expiration date, generated in the web interface under *Access Tokens* in the user menu. It is sent in the same `Authorization: Token <token>` header and is valid for all API endpoints until it is revoked.
+
+## Search patterns
+
+Search patterns for a finished simulation are planned with the position, time and speed of the search vessel:
+
+```bash
+curl -H "Authorization: Token <token>" \
+  "https://leeway.tuerantuer.org/api/v1/simulations/<uuid>/search-patterns/?latitude=33.8&longitude=11.1&time=2026-12-01T08:00:00Z&speed=10&spacing=1"
+```
+
+The response contains all patterns (expanding square, sector, parallel sweep, creeping line and track line) with their waypoints over ground, times, track length and the share of simulated positions swept. A single pattern can be downloaded as GPX route from `/api/v1/simulations/<uuid>/search-patterns/<pattern>/gpx/` with the same parameters (add `opencpn=true` for the OpenCPN extensions). The simulated positions at a point in time are available at `/api/v1/simulations/<uuid>/particles/?time=...`. The web interface uses the same endpoints, so both always show the same patterns.
 
 # Installation
 

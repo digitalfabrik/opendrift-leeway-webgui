@@ -10,10 +10,12 @@
     {% else %}
         <p>
             Enter the current position and speed of the search vessel. All patterns are recalculated on every change and
-            move with the simulated drift. Update the position, time and speed whenever they change.
+            move with the simulated drift. Update the position, time and speed whenever they change. The patterns
+            are calculated on the server, so this page needs a connection to it.
         </p>
         <div id="search-pattern"
              data-name="{{ object.name|default:object.uuid }}"
+             data-api-url="{% url 'api:v1:simulations-detail' uuid=object.uuid %}"
              data-geojson-url="{{ object.geojson.url }}"
              data-background-url="https://sgx.geodatenzentrum.de/wms_topplus_open"
              data-background-layers="web"
@@ -101,7 +103,7 @@
                     Show background map (loads map images from the internet)
                 </label>
             </p>
-            <p id="sp-status" class="sp-status">Loading simulation result …</p>
+            <p id="sp-status" class="sp-status">Loading …</p>
             <p id="sp-warning" class="sp-warning" hidden></p>
             <h3>Patterns</h3>
             <p class="sp-legend">Select a row to show that pattern on the map and in the waypoint list.</p>
@@ -118,6 +120,17 @@
                     </tr>
                 </thead>
                 <tbody id="sp-summary">
+                    {% for pattern in patterns %}
+                        <tr data-pattern="{{ pattern.id }}" data-name="{{ pattern.name }}">
+                            <td>{{ pattern.name }}</td>
+                            <td>–</td>
+                            <td>–</td>
+                            <td>–</td>
+                            <td>–</td>
+                            <td>–</td>
+                            <td>–</td>
+                        </tr>
+                    {% endfor %}
                 </tbody>
             </table>
             <div id="sp-map" class="sp-map"></div>
