@@ -7,9 +7,9 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="description"
-              content="OpenDrift Leeway simulations for Search and Rescue operations"/>
+              content="OpenDrift Leeway simulations for Search and Rescue operations" />
         <meta name="keywords"
-              content="OpenDrift, Leeway, SAR, Search, Rescue, Simulation, Drift"/>
+              content="OpenDrift, Leeway, SAR, Search, Rescue, Simulation, Drift" />
         <title>Leeway Simulation</title>
         <link rel="stylesheet" href="{% static 'css/style.css' %}" />
         {% block extra_head %}
@@ -26,9 +26,7 @@
                         <a href="{% url 'simulation_latest_search_pattern' %}">Last Simulation</a>
                         <a href="{% url 'simulation_documentation' %}">Help</a>
                         <details class="user-menu">
-                            <summary>
-                                {{ user.get_username }}
-                            </summary>
+                            <summary>{{ user.get_username }}</summary>
                             <div class="user-menu-items">
                                 <a href="{% url 'access_token_list' %}">Access Tokens</a>
                                 <a href="{% url 'webhook_list' %}">Webhooks</a>
