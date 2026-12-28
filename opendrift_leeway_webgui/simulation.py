@@ -141,9 +141,7 @@ def main():  # noqa: C901
     lon[lon == 0] = np.nan
     lat[lat == 0] = np.nan
 
-    times = [f"{np.datetime_as_string(time, unit='s')}Z" for time in ds["time"].values]
-
-    geojson = trajectories_to_geojson(lon, lat, times, stranded_trajectories(ds["status"]))
+    geojson = trajectories_to_geojson(lon, lat, ds["time"].values, stranded_steps(ds["status"]))
 
     crs = ccrs.Mercator()  # Mercator projection to have angle true projection
     gcrs = ccrs.PlateCarree(globe=crs.globe)  # PlateCarree for straight lines
@@ -380,59 +378,85 @@ def get_zebra_line(points, gcrs):
     return lc
 
 
-def stranded_trajectories(status):
+def stranded_steps(status):
     """
-    Determine which particles stranded during the simulation.
+    Determine the time step at which each particle stranded during the simulation.
 
     :param status: status variable of the simulation result with dimensions (trajectories, time steps)
     :type status: xarray.DataArray
-    :return: one boolean per trajectory, true if the particle stranded
+    :return: one time step index per trajectory, -1 if the particle did not strand
     :rtype: numpy.ndarray
     """
     meanings = str(status.attrs.get("flag_meanings", "")).split()
     values = np.atleast_1d(status.attrs.get("flag_values", []))
     if "stranded" not in meanings or len(values) != len(meanings):
-        return np.zeros(status.shape[0], dtype=bool)
-    return (status.values == values[meanings.index("stranded")]).any(axis=1)
+        return np.full(status.shape[0], -1)
+    is_stranded = status.values == values[meanings.index("stranded")]
+    return np.where(is_stranded.any(axis=1), is_stranded.argmax(axis=1), -1)
+
+
+def iso_time(time):
+    """
+    Format a time step as ISO 8601 UTC timestamp.
+
+    :param time: time step
+    :type time: numpy.datetime64
+    :return: timestamp like ``2022-12-05T03:00:00Z``
+    :rtype: str
+    """
+    return f"{np.datetime_as_string(time, unit='s')}Z"
 
 
 def trajectories_to_geojson(lon, lat, times, stranded):
     """
     Convert particle trajectories to a GeoJSON FeatureCollection of LineStrings.
 
-    Each feature is the trajectory of one particle. Its ``times`` property holds one
-    UTC timestamp per coordinate, so that ``coordinates[i]`` is the particle position
-    at ``times[i]``. Time steps without a valid position (e.g. after stranding) are
-    left out of both lists. The ``stranded`` property tells whether the particle
-    stranded; in that case, the last coordinate is the position where it stranded.
+    Each feature is the trajectory of one particle. The positions are equally spaced
+    in time: ``coordinates[i]`` is the particle position ``i * time_step`` seconds
+    after ``start_time``. The trajectory ends with the last valid position, e.g. where
+    the particle stranded. The ``stranded_time`` property holds the UTC timestamp at
+    which the particle stranded, or ``None`` if it was still drifting at the end.
 
     :param lon: longitudes of shape (trajectories, time steps), NaN where invalid
     :type lon: numpy.ndarray
     :param lat: latitudes of shape (trajectories, time steps), NaN where invalid
     :type lat: numpy.ndarray
-    :param times: ISO 8601 timestamps of the time steps
-    :type times: list
-    :param stranded: one boolean per trajectory, true if the particle stranded
+    :param times: equally spaced time steps of the simulation
+    :type times: numpy.ndarray
+    :param stranded: one time step index per trajectory, -1 if the particle did not strand
     :type stranded: numpy.ndarray
     :return: GeoJSON FeatureCollection
     :rtype: dict
     """
     features = []
-    for lon_row, lat_row, is_stranded in zip(lon, lat, stranded):
+    if len(times) < 2:
+        return {"type": "FeatureCollection", "features": features}
+    time_step = float((times[1] - times[0]) / np.timedelta64(1, "s"))
+    for lon_row, lat_row, stranded_step in zip(lon, lat, stranded):
         valid = np.isfinite(lon_row) & np.isfinite(lat_row)
-        # A LineString needs at least two positions
-        if valid.sum() < 2:
+        if not valid.any():
             continue
+        # Only a run of positions without gaps can be described by a fixed interval
+        first = int(valid.argmax())
+        gaps = np.flatnonzero(~valid[first:])
+        end = first + int(gaps[0]) if gaps.size else len(valid)
+        # A LineString needs at least two positions
+        if end - first < 2:
+            continue
+        stranded_time = None
+        if stranded_step >= 0:
+            stranded_time = iso_time(times[min(max(int(stranded_step), first), end - 1)])
         features.append(
             {
                 "type": "Feature",
                 "geometry": {
                     "type": "LineString",
-                    "coordinates": [[float(lo), float(la)] for lo, la in zip(lon_row[valid], lat_row[valid])],
+                    "coordinates": [[float(lo), float(la)] for lo, la in zip(lon_row[first:end], lat_row[first:end])],
                 },
                 "properties": {
-                    "times": [time for time, is_valid in zip(times, valid) if is_valid],
-                    "stranded": bool(is_stranded),
+                    "start_time": iso_time(times[first]),
+                    "time_step": time_step,
+                    "stranded_time": stranded_time,
                 },
             }
         )

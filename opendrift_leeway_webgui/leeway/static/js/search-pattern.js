@@ -17,10 +17,38 @@
   /* ── Model ───────────────────────────────────────────────────── */
 
   /**
+   * Times (ms) of the positions of a trajectory and the time at which it stranded (null if
+   * it did not). The positions are `time_step` seconds apart, starting at `start_time`.
+   * Results of older simulations have one timestamp per position and a stranded flag instead.
+   * Returns null if the feature has no usable times.
+   */
+  function trackTimes(properties, count) {
+    let ms = null;
+    if (Array.isArray(properties.times)) {
+      if (properties.times.length !== count) return null;
+      ms = properties.times.map((time) => Date.parse(time));
+    } else {
+      const start = Date.parse(properties.start_time);
+      const step = Number(properties.time_step) * 1000;
+      if (Number.isNaN(start) || !(step > 0)) return null;
+      ms = Array.from({ length: count }, (unused, k) => Math.round(start + k * step));
+    }
+    if (count === 0 || ms.some(Number.isNaN)) return null;
+    let stranded = null;
+    if (typeof properties.stranded_time === "string") {
+      stranded = Date.parse(properties.stranded_time);
+      if (Number.isNaN(stranded)) stranded = ms[count - 1];
+    } else if (properties.stranded === true) {
+      stranded = ms[count - 1];
+    }
+    return { ms: ms, stranded: stranded };
+  }
+
+  /**
    * Convert the simulation GeoJSON into particle positions on a common time grid.
-   * A particle whose trajectory ends before the simulation does, or which is marked as
-   * stranded, is no longer afloat from its last position on. It stays there for display
-   * but is left out of the pattern calculation from that time on.
+   * A particle is afloat until it strands or its trajectory ends before the simulation
+   * does. Up to that time it is part of the pattern calculation like any other particle.
+   * From then on it stays at its last position for display but is left out.
    */
   function parseGeojson(geojson) {
     if (!geojson || geojson.type !== "FeatureCollection" || !Array.isArray(geojson.features)) {
@@ -30,13 +58,11 @@
     const timeSet = new Set();
     for (const feature of geojson.features) {
       const geometry = feature && feature.geometry;
-      const times = feature && feature.properties && feature.properties.times;
-      if (!geometry || geometry.type !== "LineString" || !Array.isArray(times)) continue;
-      if (times.length !== geometry.coordinates.length || times.length === 0) continue;
-      const ms = times.map((time) => Date.parse(time));
-      if (ms.some(Number.isNaN)) continue;
-      ms.forEach((value) => timeSet.add(value));
-      tracks.push({ ms: ms, coordinates: geometry.coordinates, stranded: feature.properties.stranded === true });
+      if (!geometry || geometry.type !== "LineString" || !Array.isArray(geometry.coordinates)) continue;
+      const times = trackTimes(feature.properties || {}, geometry.coordinates.length);
+      if (times === null) continue;
+      times.ms.forEach((value) => timeSet.add(value));
+      tracks.push({ ms: times.ms, coordinates: geometry.coordinates, stranded: times.stranded });
     }
     if (tracks.length === 0) throw new Error("no-times");
     const grid = Array.from(timeSet).sort((a, b) => a - b);
@@ -83,8 +109,11 @@
       }
       model.px.push(x);
       model.py.push(y);
-      const last = Math.max.apply(null, track.ms);
-      model.afloatUntil.push(track.stranded || last < grid[grid.length - 1] ? (last - grid[0]) / MS_PER_HOUR : Infinity);
+      const last = track.ms[track.ms.length - 1];
+      let until = Infinity;
+      if (track.stranded !== null) until = Math.min(track.stranded, last);
+      else if (last < grid[grid.length - 1]) until = last;
+      model.afloatUntil.push((until - grid[0]) / MS_PER_HOUR);
     }
     // The datum is the mean of the particles afloat. If none is left, it stays where it was.
     for (let i = 0; i < model.n; i += 1) {
