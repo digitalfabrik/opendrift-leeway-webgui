@@ -11,6 +11,8 @@
   const INPUT_DELAY = 400;
   // The time slider moves in steps of one minute
   const TIMELINE_STEP = 60000;
+  // Playing the time slider shows one hour of the search per second
+  const PLAYBACK_STEPS_PER_SECOND = 3600000 / TIMELINE_STEP;
 
   const TRACK_STYLE = { color: "#7f8c8d", weight: 1, opacity: 0.5, interactive: false };
   const AREA_STYLE = { color: "#c0392b", weight: 1, fillOpacity: 0.05, interactive: false };
@@ -70,6 +72,7 @@
     const exportButtons = [element("sp-gpx"), element("sp-gpx-opencpn")];
     const timeline = element("sp-timeline");
     const timelineTime = element("sp-timeline-time");
+    const playButton = element("sp-timeline-play");
 
     // The response of the API shown at the moment and the query it was requested with
     let plans = null;
@@ -83,6 +86,10 @@
     // The period of the time slider (milliseconds since the epoch): from the vessel position to the end of the search
     let timelineStart = 0;
     let timelineEnd = 0;
+    // The running playback of the time slider: the animation frame request, and the slider value and clock it started at
+    let playbackFrame = null;
+    let playbackStartValue = 0;
+    let playbackStartClock = 0;
     // The simulated positions at all time steps, loaded once from the API (see loadDrift)
     let drift = null;
     // The time (milliseconds since the epoch, null for the end of the simulation) and the legend of the positions shown
@@ -347,9 +354,60 @@
       );
     }
 
+    /* Show the expected position of the vessel and the simulated positions at the time chosen with the time slider */
+    function showTimeline() {
+      const selected = plans && plans.patterns.find((pattern) => pattern.id === selectedId);
+      if (!selected || !selected.ok) return;
+      showExpectedVessel(selected);
+      showTimelineParticles(selected);
+    }
+
+    function stopPlayback() {
+      if (playbackFrame !== null) cancelAnimationFrame(playbackFrame);
+      playbackFrame = null;
+      playButton.textContent = "▶";
+      playButton.title = "Play";
+      playButton.setAttribute("aria-label", "Play");
+    }
+
+    /* Move the time slider according to the time passed since the playback started, until the end of the search */
+    function playbackTick(clock) {
+      const max = Number(timeline.max);
+      const value = Math.min(
+        playbackStartValue + Math.floor(((clock - playbackStartClock) / 1000) * PLAYBACK_STEPS_PER_SECOND),
+        max,
+      );
+      if (value !== Number(timeline.value)) {
+        timeline.value = value;
+        showTimeline();
+      }
+      if (value >= max) {
+        stopPlayback();
+        return;
+      }
+      playbackFrame = requestAnimationFrame(playbackTick);
+    }
+
+    /* Play the time slider from its position, or from the vessel position if it is at the end of the search */
+    function startPlayback() {
+      if (timeline.disabled) return;
+      if (Number(timeline.value) >= Number(timeline.max)) {
+        timeline.value = 0;
+        showTimeline();
+      }
+      playbackStartValue = Number(timeline.value);
+      playbackStartClock = performance.now();
+      playButton.textContent = "⏸";
+      playButton.title = "Pause";
+      playButton.setAttribute("aria-label", "Pause");
+      playbackFrame = requestAnimationFrame(playbackTick);
+    }
+
     /* Let the time slider cover the pattern and move it to the end of the search, or disable it without pattern */
     function resetTimeline(pattern) {
+      stopPlayback();
       expectedLayer.clearLayers();
+      playButton.disabled = pattern === null;
       if (pattern === null) {
         timeline.max = 0;
         timeline.value = 0;
@@ -596,10 +654,17 @@
       }
     });
     timeline.addEventListener("input", () => {
-      const selected = plans && plans.patterns.find((pattern) => pattern.id === selectedId);
-      if (!selected || !selected.ok) return;
-      showExpectedVessel(selected);
-      showTimelineParticles(selected);
+      // A running playback continues from the position chosen by hand
+      playbackStartValue = Number(timeline.value);
+      playbackStartClock = performance.now();
+      showTimeline();
+    });
+    playButton.addEventListener("click", () => {
+      if (playbackFrame === null) {
+        startPlayback();
+      } else {
+        stopPlayback();
+      }
     });
     element("sp-now").addEventListener("click", () => {
       inputs.time.value = inputTimeValue(Date.now());

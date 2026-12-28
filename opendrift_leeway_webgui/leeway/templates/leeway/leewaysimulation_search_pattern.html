@@ -136,6 +136,12 @@
             <div id="sp-map" class="sp-map"></div>
             <div class="sp-timeline">
                 <label for="sp-timeline">Time shown on the map:</label>
+                <button type="button"
+                        id="sp-timeline-play"
+                        class="sp-button sp-play"
+                        title="Play"
+                        aria-label="Play"
+                        disabled>▶</button>
                 <input type="range"
                        id="sp-timeline"
                        min="0"
@@ -167,8 +173,9 @@
             </p>
             <p class="sp-legend">
                 Move the time slider below the map to see the simulated positions and the expected position of the vessel
-                at any time between the vessel position and the end of the search. The expected position assumes
-                that the vessel sails the selected pattern as planned.
+                at any time between the vessel position and the end of the search. The play button moves the slider
+                by one hour per second. The expected position assumes that the vessel sails the selected pattern as
+                planned.
             </p>
             <p class="sp-legend">
                 Waypoints are positions over ground and already include the simulated drift during the search. CSP is the

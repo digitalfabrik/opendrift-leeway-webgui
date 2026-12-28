@@ -551,6 +551,12 @@ table.tg tr:hover td {
   min-width: 0;
 }
 
+.sp-play {
+  min-width: 2.6rem;
+  padding: 0.25rem 0.6rem;
+  line-height: 1.2;
+}
+
 .sp-timeline output {
   flex: 0 0 100%;
   font-size: 0.9rem;
