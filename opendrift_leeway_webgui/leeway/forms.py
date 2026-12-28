@@ -136,7 +136,10 @@ class LeewaySimulationForm(ModelForm):
             "radius",
         ]
         help_texts = {
-            "duration": "Length of simulation in hours.",
+            "duration": (
+                "Length of simulation in hours. For start times within the last 48 hours, this is "
+                "set automatically so that the simulation ends 24 hours from now, unless you change it."
+            ),
             "radius": ("Radius for distributing drifting particles around the start coordinates in meters."),
             "start_time": "All times are UTC. Only simulations +/- 5 days from now are possible.",
         }

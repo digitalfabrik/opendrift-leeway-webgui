@@ -125,5 +125,56 @@
 
         initCoord('{{ form.latitude_deg.auto_id }}', '{{ form.latitude_min.auto_id }}', '{{ form.latitude_sec.auto_id }}');
         initCoord('{{ form.longitude_deg.auto_id }}', '{{ form.longitude_min.auto_id }}', '{{ form.longitude_sec.auto_id }}');
+
+        // Automatically choose a duration that lets the simulation end 24 hours from now,
+        // as long as the start time lies within the last 48 hours. A duration that was
+        // entered manually is never overwritten.
+        var AUTO_DURATION_LOOKBACK_HOURS = 48;
+        var AUTO_DURATION_LOOKAHEAD_HOURS = 24;
+        var MS_PER_HOUR = 3600 * 1000;
+
+        // Parse "YYYY-MM-DD HH:MM[:SS]" as UTC, returns null if the value has another format
+        function parseUtcDateTime(value) {
+            var match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(value.trim());
+            if (!match) {
+                return null;
+            }
+            return Date.UTC(match[1], match[2] - 1, match[3], match[4] || 0, match[5] || 0, match[6] || 0);
+        }
+
+        // Returns the duration in hours, or null if the start time is not within the last 48 hours
+        function autoDuration(startInput) {
+            var start = parseUtcDateTime(startInput.value);
+            if (start === null) {
+                return null;
+            }
+            var hoursSinceStart = (Date.now() - start) / MS_PER_HOUR;
+            if (hoursSinceStart < 0 || hoursSinceStart > AUTO_DURATION_LOOKBACK_HOURS) {
+                return null;
+            }
+            return Math.round(hoursSinceStart + AUTO_DURATION_LOOKAHEAD_HOURS);
+        }
+
+        function initAutoDuration(startId, durationId, isBound) {
+            var startInput = document.getElementById(startId);
+            var durationInput = document.getElementById(durationId);
+            // After a failed submission, keep the submitted duration unless it is the automatic one
+            var manual = isBound && durationInput.value !== String(autoDuration(startInput));
+            function update() {
+                var duration = autoDuration(startInput);
+                if (!manual && duration !== null) {
+                    durationInput.value = duration;
+                }
+            }
+            // Clearing the field hands control back to the automatic value
+            durationInput.addEventListener('input', function () {
+                manual = durationInput.value !== '';
+            });
+            startInput.addEventListener('input', update);
+            startInput.addEventListener('change', update);
+            update();
+        }
+
+        initAutoDuration('{{ form.start_time.auto_id }}', '{{ form.duration.auto_id }}', {{ form.is_bound|yesno:"true,false" }});
     </script>
 {% endblock content %}
