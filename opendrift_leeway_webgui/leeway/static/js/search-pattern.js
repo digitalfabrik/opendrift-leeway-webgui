@@ -9,11 +9,18 @@
 
   // Wait for a pause in typing before the patterns are requested
   const INPUT_DELAY = 400;
+  // Wait for a pause in moving the time slider before the positions are requested
+  const TIMELINE_DELAY = 120;
+  // The time slider moves in steps of one minute
+  const TIMELINE_STEP = 60000;
 
   const TRACK_STYLE = { color: "#7f8c8d", weight: 1, opacity: 0.5, interactive: false };
   const AREA_STYLE = { color: "#c0392b", weight: 1, fillOpacity: 0.05, interactive: false };
   const STRANDED_STYLE = { radius: 3, color: "#34495e", weight: 1.5, fill: false, interactive: false };
   const AFLOAT_STYLE = { radius: 2.5, color: "#c0392b", weight: 0, fillOpacity: 0.8, interactive: false };
+  const EXPECTED_STYLE = { radius: 8, color: "#1a2e4a", weight: 2, fillColor: "#e67e22", fillOpacity: 1 };
+
+  const MS_PER_HOUR = 3600000;
 
   function formatDuration(hours) {
     const minutes = Math.round(hours * 60);
@@ -63,6 +70,8 @@
     const waypointTable = element("sp-waypoints");
     const legend = element("sp-legend");
     const exportButtons = [element("sp-gpx"), element("sp-gpx-opencpn")];
+    const timeline = element("sp-timeline");
+    const timelineTime = element("sp-timeline-time");
 
     // The response of the API shown at the moment and the query it was requested with
     let plans = null;
@@ -73,6 +82,10 @@
     let fittedSimulation = false;
     let fittedPlan = false;
     let inputTimer = null;
+    // The period of the time slider (milliseconds since the epoch): from the vessel position to the end of the search
+    let timelineStart = 0;
+    let timelineEnd = 0;
+    let timelineTimer = null;
     // The running request of each kind, to cancel it when it is superseded
     const controllers = {};
 
@@ -82,6 +95,8 @@
     const trackLayer = L.geoJSON(null, { style: TRACK_STYLE }).addTo(map);
     const planLayer = L.featureGroup().addTo(map);
     const particleLayer = L.featureGroup().addTo(map);
+    // The expected position of the vessel at the time chosen with the time slider
+    const expectedLayer = L.featureGroup().addTo(map);
     // The background map is only requested from the network when the user enables it
     let backgroundLayer = null;
 
@@ -196,10 +211,10 @@
      * `describe` returns the legend for the received positions.
      */
     function showParticles(time, describe) {
-      particleLayer.clearLayers();
-      legend.textContent = "";
+      // The positions shown stay until the new ones arrive, so that moving the time slider does not flicker
       request("particles", "particles/", time === null ? {} : { time: time })
         .then((particles) => {
+          particleLayer.clearLayers();
           for (const position of particles.stranded) {
             L.circleMarker([position[1], position[0]], STRANDED_STYLE).addTo(particleLayer);
           }
@@ -222,8 +237,96 @@
           }
         })
         .catch((error) => {
-          if (error.name !== "AbortError") setMessage(status, error.message);
+          if (error.name === "AbortError") return;
+          particleLayer.clearLayers();
+          legend.textContent = "";
+          setMessage(status, error.message);
         });
+    }
+
+    /* The time chosen with the time slider in milliseconds since the epoch */
+    function timelineValue() {
+      return Math.min(timelineStart + Number(timeline.value) * TIMELINE_STEP, timelineEnd);
+    }
+
+    /*
+     * The expected position of the vessel at a time, if it sails the pattern as planned.
+     * Returns the position and a description of what the vessel is doing.
+     */
+    function vesselAt(pattern, time) {
+      const stops = [{ latitude: Number(query.latitude), longitude: Number(query.longitude), time: timelineStart }].concat(
+        pattern.waypoints.map((waypoint) => ({
+          latitude: waypoint.latitude,
+          longitude: waypoint.longitude,
+          time: Date.parse(waypoint.time),
+          name: waypoint.name,
+        })),
+      );
+      const last = stops[stops.length - 1];
+      for (let index = 1; index < stops.length; index++) {
+        const from = stops[index - 1];
+        const to = stops[index];
+        if (time >= to.time) continue;
+        const fraction = Math.max(0, (time - from.time) / (to.time - from.time));
+        return {
+          position: [
+            from.latitude + (to.latitude - from.latitude) * fraction,
+            from.longitude + (to.longitude - from.longitude) * fraction,
+          ],
+          activity: index === 1 ? "in transit to the commence search point" : "searching, next waypoint " + to.name,
+        };
+      }
+      return { position: [last.latitude, last.longitude], activity: "end of search" };
+    }
+
+    /* Show the expected position of the vessel at the time chosen with the time slider */
+    function showExpectedVessel(pattern) {
+      const time = timelineValue();
+      const vessel = vesselAt(pattern, time);
+      expectedLayer.clearLayers();
+      L.circleMarker(vessel.position, EXPECTED_STYLE).bindTooltip("Expected vessel position").addTo(expectedLayer);
+      timelineTime.textContent =
+        formatUtc(new Date(time).toISOString()) +
+        " – " +
+        formatDuration((time - timelineStart) / MS_PER_HOUR) +
+        " after the time of the vessel position, " +
+        vessel.activity;
+    }
+
+    /* Show the simulated positions at the time chosen with the time slider */
+    function showTimelineParticles(pattern) {
+      const time = new Date(timelineValue()).toISOString();
+      showParticles(
+        time,
+        () =>
+          "Red dots: simulated positions at " +
+          formatUtc(time) +
+          ". Orange: expected position of the vessel at that time." +
+          (pattern.search_area
+            ? " Red outline: search area in the middle of the search (" + formatUtc(pattern.reference_time) + ")."
+            : "") +
+          " Dashed: transit. Blue: search track over ground.",
+      );
+    }
+
+    /* Let the time slider cover the pattern and move it to the end of the search, or disable it without pattern */
+    function resetTimeline(pattern) {
+      clearTimeout(timelineTimer);
+      expectedLayer.clearLayers();
+      if (pattern === null) {
+        timeline.max = 0;
+        timeline.value = 0;
+        timeline.disabled = true;
+        timelineTime.textContent = "–";
+        return;
+      }
+      timelineStart = Date.parse(query.time);
+      timelineEnd = Math.max(Date.parse(pattern.search_end), timelineStart);
+      timeline.max = Math.ceil((timelineEnd - timelineStart) / TIMELINE_STEP);
+      timeline.value = timeline.max;
+      timeline.disabled = false;
+      showExpectedVessel(pattern);
+      showTimelineParticles(pattern);
     }
 
     function showEndOfSimulation() {
@@ -315,6 +418,7 @@
 
     function clearPlan() {
       plans = null;
+      resetTimeline(null);
       planLayer.clearLayers();
       waypointTable.replaceChildren();
       setMessage(warning, "");
@@ -343,20 +447,12 @@
       }
       if (!selected.ok) {
         messages.push(selected.reason);
+        resetTimeline(null);
         showEndOfSimulation();
       } else {
         drawPlan(vessel, selected);
         fillWaypoints(selected);
-        showParticles(
-          selected.reference_time,
-          () =>
-            "Red dots: simulated positions at " +
-            formatUtc(selected.reference_time) +
-            (selected.search_area
-              ? " (middle of the search) with the search area at that time."
-              : " (arrival at the drift track).") +
-            " Dashed: transit. Blue: search track over ground.",
-        );
+        resetTimeline(selected);
         if (selected.beyond_simulation) {
           messages.push(
             "This pattern needs drift data until " +
@@ -461,6 +557,13 @@
       } else if (backgroundLayer !== null) {
         map.removeLayer(backgroundLayer);
       }
+    });
+    timeline.addEventListener("input", () => {
+      const selected = plans && plans.patterns.find((pattern) => pattern.id === selectedId);
+      if (!selected || !selected.ok) return;
+      showExpectedVessel(selected);
+      clearTimeout(timelineTimer);
+      timelineTimer = setTimeout(() => showTimelineParticles(selected), TIMELINE_DELAY);
     });
     element("sp-now").addEventListener("click", () => {
       inputs.time.value = inputTimeValue(Date.now());

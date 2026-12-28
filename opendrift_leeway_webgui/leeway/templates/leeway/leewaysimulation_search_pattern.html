@@ -134,6 +134,17 @@
                 </tbody>
             </table>
             <div id="sp-map" class="sp-map"></div>
+            <div class="sp-timeline">
+                <label for="sp-timeline">Time shown on the map:</label>
+                <input type="range"
+                       id="sp-timeline"
+                       min="0"
+                       max="0"
+                       step="1"
+                       value="0"
+                       disabled />
+                <output id="sp-timeline-time" for="sp-timeline">–</output>
+            </div>
             <p id="sp-legend" class="sp-legend"></p>
             <h3>Waypoints of the selected pattern</h3>
             <table class="data-table">
@@ -153,6 +164,11 @@
             <p class="sp-actions">
                 <button type="button" id="sp-gpx" class="sp-button" disabled>Download GPX</button>
                 <button type="button" id="sp-gpx-opencpn" class="sp-button" disabled>Download GPX for OpenCPN</button>
+            </p>
+            <p class="sp-legend">
+                Move the time slider below the map to see the simulated positions and the expected position of the vessel
+                at any time between the vessel position and the end of the search. The expected position assumes
+                that the vessel sails the selected pattern as planned.
             </p>
             <p class="sp-legend">
                 Waypoints are positions over ground and already include the simulated drift during the search. CSP is the

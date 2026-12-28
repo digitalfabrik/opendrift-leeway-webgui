@@ -538,6 +538,25 @@ table.tg tr:hover td {
   z-index: 0;
 }
 
+.sp-timeline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  margin-top: 0.6rem;
+}
+
+.sp-timeline input[type="range"] {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.sp-timeline output {
+  flex: 0 0 100%;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .sp-legend {
   font-size: 0.85rem;
   color: var(--text-muted);
