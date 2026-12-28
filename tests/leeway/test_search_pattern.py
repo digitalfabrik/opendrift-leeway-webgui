@@ -171,6 +171,42 @@ def test_describe_particles():
     assert all(11 < lon < 13 and 33 < lat < 35 for lon, lat in end["afloat"] + end["stranded"])
 
 
+def test_describe_drift():
+    """
+    Test that the positions at all time steps match the positions at a point in time
+    """
+    model = search_pattern.load_model(DRIFT)
+    drift = search_pattern.describe_drift(model)
+    assert len(drift["times"]) == 25
+    assert (drift["times"][0], drift["times"][1], drift["times"][-1]) == (
+        "2026-12-01T06:00:00Z",
+        "2026-12-01T07:00:00Z",
+        "2026-12-02T06:00:00Z",
+    )
+    assert len(drift["particles"]) == 24
+    assert all(len(particle["positions"]) == 25 for particle in drift["particles"])
+    assert sorted(particle["afloat_until"] for particle in drift["particles"] if particle["afloat_until"]) == [
+        "2026-12-01T14:00:00Z",
+        "2026-12-01T20:00:00Z",
+        "2026-12-01T23:00:00Z",
+        "2026-12-02T03:00:00Z",
+    ]
+    for index, time in ((0, datetime(2026, 12, 1, 6, tzinfo=timezone.utc)), (24, None)):
+        expected = search_pattern.describe_particles(model, time)
+        afloat = [
+            particle["positions"][index]
+            for particle in drift["particles"]
+            if particle["afloat_until"] is None or drift["times"][index] < particle["afloat_until"]
+        ]
+        stranded = [
+            particle["positions"][index]
+            for particle in drift["particles"]
+            if particle["positions"][index] not in afloat
+        ]
+        assert afloat == expected["afloat"]
+        assert sorted(stranded) == sorted(expected["stranded"])
+
+
 def test_results_without_times():
     """
     Test that results which cannot be used are rejected
@@ -187,14 +223,23 @@ def test_results_without_times():
 
 def test_results_of_older_simulations():
     """
-    Test results with one timestamp per position and a stranded flag
+    Test that results with one timestamp per position are not supported any more
     """
     times = ["2026-12-01T06:00:00Z", "2026-12-01T07:00:00Z", "2026-12-01T08:00:00Z"]
+    with pytest.raises(search_pattern.DriftResultError, match="does not contain time steps"):
+        search_pattern.parse_geojson(make_geojson([([[11, 34], [11.1, 34], [11.2, 34]], {"times": times})]))
+
+
+def test_stranded_particle():
+    """
+    Test a particle which strands before the end of the simulation
+    """
+    properties = {"start_time": "2026-12-01T06:00:00Z", "time_step": 3600}
     model = search_pattern.parse_geojson(
         make_geojson(
             [
-                ([[11, 34], [11.1, 34], [11.2, 34]], {"times": times}),
-                ([[11, 34], [11.1, 34.1]], {"times": times[:2], "stranded": True}),
+                ([[11, 34], [11.1, 34], [11.2, 34]], properties),
+                ([[11, 34], [11.1, 34.1]], {**properties, "stranded_time": "2026-12-01T07:00:00Z"}),
             ]
         )
     )

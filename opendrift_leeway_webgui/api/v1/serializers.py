@@ -245,3 +245,33 @@ class ParticlesSerializer(serializers.Serializer):  # pylint: disable=abstract-m
         child=serializers.ListField(child=serializers.FloatField(), min_length=2, max_length=2),
         help_text="Positions `[longitude, latitude]` of the simulated objects which have stranded by then.",
     )
+
+
+class DriftParticleSerializer(serializers.Serializer):  # pylint: disable=abstract-method
+    """
+    A simulated object during the simulation
+    """
+
+    afloat_until = serializers.DateTimeField(
+        allow_null=True,
+        help_text=(
+            "The time from which the object is no longer afloat because it stranded or left the "
+            "simulation, null if it drifts until the end. From then on it is not part of the search."
+        ),
+    )
+    positions = serializers.ListField(
+        child=serializers.ListField(child=serializers.FloatField(), min_length=2, max_length=2),
+        help_text=(
+            "Position `[longitude, latitude]` at each of the `times`. An object which is no longer "
+            "afloat stays at its last position."
+        ),
+    )
+
+
+class DriftSerializer(serializers.Serializer):  # pylint: disable=abstract-method
+    """
+    The simulated positions at all time steps of the simulation
+    """
+
+    times = serializers.ListField(child=serializers.DateTimeField(), help_text="The time steps of the simulation.")
+    particles = DriftParticleSerializer(many=True)

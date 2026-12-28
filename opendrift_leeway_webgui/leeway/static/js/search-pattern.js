@@ -9,8 +9,6 @@
 
   // Wait for a pause in typing before the patterns are requested
   const INPUT_DELAY = 400;
-  // Wait for a pause in moving the time slider before the positions are requested
-  const TIMELINE_DELAY = 120;
   // The time slider moves in steps of one minute
   const TIMELINE_STEP = 60000;
 
@@ -85,7 +83,10 @@
     // The period of the time slider (milliseconds since the epoch): from the vessel position to the end of the search
     let timelineStart = 0;
     let timelineEnd = 0;
-    let timelineTimer = null;
+    // The simulated positions at all time steps, loaded once from the API (see loadDrift)
+    let drift = null;
+    // The time (milliseconds since the epoch, null for the end of the simulation) and the legend of the positions shown
+    let particleView = null;
     // The running request of each kind, to cancel it when it is superseded
     const controllers = {};
 
@@ -207,40 +208,77 @@
     }
 
     /*
-     * Show the simulated positions at a time (the end of the simulation if null).
-     * `describe` returns the legend for the received positions.
+     * The simulated positions at a time in milliseconds since the epoch (the end of the simulation if null),
+     * interpolated between the time steps of the simulation like the API does. Times outside of the simulation
+     * are limited to it.
+     */
+    function particlesAt(time) {
+      const times = drift.times;
+      const last = times.length - 1;
+      const limited = time === null ? times[last] : Math.min(Math.max(time, times[0]), times[last]);
+      let low = 0;
+      while (low < last - 1 && times[low + 1] <= limited) low++;
+      const fraction = last === 0 ? 0 : (limited - times[low]) / (times[low + 1] - times[low]);
+      const high = Math.min(low + 1, last);
+      const result = { time: new Date(limited).toISOString(), afloat: [], stranded: [] };
+      for (const particle of drift.particles) {
+        const from = particle.positions[low];
+        const to = particle.positions[high];
+        (limited < particle.afloatUntil ? result.afloat : result.stranded).push([
+          from[1] + (to[1] - from[1]) * fraction,
+          from[0] + (to[0] - from[0]) * fraction,
+        ]);
+      }
+      return result;
+    }
+
+    /* Draw the simulated positions chosen with showParticles, as soon as they are loaded */
+    function drawParticles() {
+      if (drift === null || particleView === null) return;
+      const particles = particlesAt(particleView.time);
+      particleLayer.clearLayers();
+      for (const position of particles.stranded) L.circleMarker(position, STRANDED_STYLE).addTo(particleLayer);
+      for (const position of particles.afloat) L.circleMarker(position, AFLOAT_STYLE).addTo(particleLayer);
+      const strandedNote =
+        particles.stranded.length === 0
+          ? ""
+          : " Grey rings: " +
+            particles.stranded.length +
+            " of " +
+            (particles.stranded.length + particles.afloat.length) +
+            " simulated objects have stranded by then and are not part of the search.";
+      legend.textContent = particleView.describe(particles) + strandedNote;
+      if (plans === null ? !fittedSimulation : !fittedPlan) {
+        fitAll();
+        fittedSimulation = true;
+        fittedPlan = plans !== null;
+      }
+    }
+
+    /*
+     * Show the simulated positions at a time in milliseconds since the epoch (the end of the simulation if null).
+     * `describe` returns the legend for the positions.
      */
     function showParticles(time, describe) {
-      // The positions shown stay until the new ones arrive, so that moving the time slider does not flicker
-      request("particles", "particles/", time === null ? {} : { time: time })
-        .then((particles) => {
-          particleLayer.clearLayers();
-          for (const position of particles.stranded) {
-            L.circleMarker([position[1], position[0]], STRANDED_STYLE).addTo(particleLayer);
-          }
-          for (const position of particles.afloat) {
-            L.circleMarker([position[1], position[0]], AFLOAT_STYLE).addTo(particleLayer);
-          }
-          const strandedNote =
-            particles.stranded.length === 0
-              ? ""
-              : " Grey rings: " +
-                particles.stranded.length +
-                " of " +
-                (particles.stranded.length + particles.afloat.length) +
-                " simulated objects have stranded by then and are not part of the search.";
-          legend.textContent = describe(particles) + strandedNote;
-          if (plans === null ? !fittedSimulation : !fittedPlan) {
-            fitAll();
-            fittedSimulation = true;
-            fittedPlan = plans !== null;
-          }
+      particleView = { time: time, describe: describe };
+      drawParticles();
+    }
+
+    /* Load the simulated positions at all time steps, so that the time slider works without further requests */
+    function loadDrift() {
+      request("drift", "drift/", {})
+        .then((response) => {
+          drift = {
+            times: response.times.map((time) => Date.parse(time)),
+            particles: response.particles.map((particle) => ({
+              positions: particle.positions,
+              afloatUntil: particle.afloat_until === null ? Infinity : Date.parse(particle.afloat_until),
+            })),
+          };
+          drawParticles();
         })
         .catch((error) => {
-          if (error.name === "AbortError") return;
-          particleLayer.clearLayers();
-          legend.textContent = "";
-          setMessage(status, error.message);
+          if (error.name !== "AbortError") setMessage(warning, "The simulated positions could not be loaded.");
         });
     }
 
@@ -295,12 +333,12 @@
 
     /* Show the simulated positions at the time chosen with the time slider */
     function showTimelineParticles(pattern) {
-      const time = new Date(timelineValue()).toISOString();
+      const time = timelineValue();
       showParticles(
         time,
         () =>
           "Red dots: simulated positions at " +
-          formatUtc(time) +
+          formatUtc(new Date(time).toISOString()) +
           ". Orange: expected position of the vessel at that time." +
           (pattern.search_area
             ? " Red outline: search area in the middle of the search (" + formatUtc(pattern.reference_time) + ")."
@@ -311,7 +349,6 @@
 
     /* Let the time slider cover the pattern and move it to the end of the search, or disable it without pattern */
     function resetTimeline(pattern) {
-      clearTimeout(timelineTimer);
       expectedLayer.clearLayers();
       if (pattern === null) {
         timeline.max = 0;
@@ -562,8 +599,7 @@
       const selected = plans && plans.patterns.find((pattern) => pattern.id === selectedId);
       if (!selected || !selected.ok) return;
       showExpectedVessel(selected);
-      clearTimeout(timelineTimer);
-      timelineTimer = setTimeout(() => showTimelineParticles(selected), TIMELINE_DELAY);
+      showTimelineParticles(selected);
     });
     element("sp-now").addEventListener("click", () => {
       inputs.time.value = inputTimeValue(Date.now());
@@ -604,6 +640,7 @@
       })
       .catch(() => setMessage(warning, "The simulated trajectories could not be loaded."));
 
+    loadDrift();
     update();
   }
 

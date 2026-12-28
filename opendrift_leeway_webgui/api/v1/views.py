@@ -16,6 +16,7 @@ from rest_framework.response import Response
 
 from ...leeway import search_pattern
 from .serializers import (
+    DriftSerializer,
     LeewaySimulationSerializer,
     ParticlesQuerySerializer,
     ParticlesSerializer,
@@ -252,3 +253,22 @@ class LeewaySimulationViewSet(
         serializer = ParticlesQuerySerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         return Response(search_pattern.describe_particles(model, serializer.validated_data.get("time")))
+
+    @extend_schema(
+        summary="Simulated positions at all time steps",
+        description=(
+            "The positions of the simulated objects at every time step of the simulation, "
+            "to show the drift over time without further requests. Interpolate linearly "
+            "between two time steps for the positions in between. An object is afloat at "
+            "a time before its `afloat_until`."
+        ),
+        responses=DriftSerializer,
+        tags=["search patterns"],
+    )
+    @action(detail=True)
+    def drift(self, request, **kwargs):
+        """
+        Return the simulated positions at all time steps
+        """
+        _, model = self.get_drift_model()
+        return Response(search_pattern.describe_drift(model))

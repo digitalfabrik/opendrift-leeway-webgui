@@ -42,7 +42,7 @@ curl -H "Authorization: Token <token>" \
   "https://leeway.tuerantuer.org/api/v1/simulations/<uuid>/search-patterns/?latitude=33.8&longitude=11.1&time=2026-12-01T08:00:00Z&speed=10&spacing=1"
 ```
 
-The response contains all patterns (expanding square, sector, parallel sweep, creeping line and track line) with their waypoints over ground, times, track length and the share of simulated positions swept. A single pattern can be downloaded as GPX route from `/api/v1/simulations/<uuid>/search-patterns/<pattern>/gpx/` with the same parameters (add `opencpn=true` for the OpenCPN extensions). The simulated positions at a point in time are available at `/api/v1/simulations/<uuid>/particles/?time=...`. The web interface uses the same endpoints, so both always show the same patterns.
+The response contains all patterns (expanding square, sector, parallel sweep, creeping line and track line) with their waypoints over ground, times, track length and the share of simulated positions swept. A single pattern can be downloaded as GPX route from `/api/v1/simulations/<uuid>/search-patterns/<pattern>/gpx/` with the same parameters (add `opencpn=true` for the OpenCPN extensions). The simulated positions at a point in time are available at `/api/v1/simulations/<uuid>/particles/?time=...`, those at all time steps of the simulation at `/api/v1/simulations/<uuid>/drift/`. The web interface uses the same endpoints, so both always show the same patterns.
 
 # Installation
 

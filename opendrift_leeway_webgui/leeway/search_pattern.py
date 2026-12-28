@@ -305,8 +305,7 @@ def parse_time(value):
 def track_times(properties, count):
     """
     Times of the positions of a trajectory and the time at which it stranded. The positions
-    are ``time_step`` seconds apart, starting at ``start_time``. Results of older simulations
-    have one timestamp per position and a stranded flag instead.
+    are ``time_step`` seconds apart, starting at ``start_time``.
 
     :param properties: The properties of the GeoJSON feature
     :type properties: dict
@@ -316,29 +315,19 @@ def track_times(properties, count):
              strand), or None if the feature has no usable times
     :rtype: tuple
     """
-    times = properties.get("times")
-    if isinstance(times, list):
-        if len(times) != count:
-            return None
-        milliseconds = [parse_time(time) for time in times]
-    else:
-        start = parse_time(properties.get("start_time"))
-        try:
-            step = float(properties.get("time_step")) * 1000
-        except (TypeError, ValueError):
-            return None
-        if start is None or not math.isfinite(step) or step <= 0:
-            return None
-        milliseconds = [math.floor(start + k * step + 0.5) for k in range(count)]
-    if count == 0 or any(value is None for value in milliseconds):
+    start = parse_time(properties.get("start_time"))
+    try:
+        step = float(properties.get("time_step")) * 1000
+    except (TypeError, ValueError):
         return None
+    if count == 0 or start is None or not math.isfinite(step) or step <= 0:
+        return None
+    milliseconds = [math.floor(start + k * step + 0.5) for k in range(count)]
     stranded = None
     if isinstance(properties.get("stranded_time"), str):
         stranded = parse_time(properties["stranded_time"])
         if stranded is None:
             stranded = milliseconds[-1]
-    elif properties.get("stranded") is True:
-        stranded = milliseconds[-1]
     return milliseconds, stranded
 
 
@@ -1300,6 +1289,31 @@ def describe_particles(model, time=None):
         lon, lat = model.unproject(*particles_at(model, hours, afloat))
         result[key] = np.round(np.column_stack((lon, lat)), 5).tolist()
     return result
+
+
+def describe_drift(model):
+    """
+    :param model: The model of the drift
+    :type model: DriftModel
+    :return: The time steps of the simulation and for each simulated object its position
+             (longitude, latitude) at each time step and the time from which it is no longer
+             afloat, ready to be serialized
+    :rtype: dict
+    """
+
+    def timestamp(hours):
+        # Round, as the hours of a time step can be slightly below the full millisecond
+        return iso_time(round(model.t0 + hours * MS_PER_HOUR))
+
+    lon, lat = model.unproject(model.px, model.py)
+    positions = np.round(np.stack((lon, lat), axis=-1), 5).tolist()
+    return {
+        "times": [timestamp(hours) for hours in model.hours],
+        "particles": [
+            {"afloat_until": None if math.isinf(until) else timestamp(until), "positions": track}
+            for track, until in zip(positions, model.afloat_until.tolist())
+        ],
+    }
 
 
 # ── GPX export ───────────────────────────────────────────────────

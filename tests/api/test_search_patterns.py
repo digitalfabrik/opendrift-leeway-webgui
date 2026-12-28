@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from opendrift_leeway_webgui.api.v1.serializers import (
+    DriftSerializer,
     ParticlesSerializer,
     SearchPatternSerializer,
     SearchPatternsSerializer,
@@ -119,13 +120,13 @@ def test_search_patterns_access(simulation):
     Test that search patterns are only planned for the owner of a simulation with a result
     """
     other = get_user_model().objects.create_user(username="other", password="other-password")
-    for path in ("search-patterns/", "search-patterns/sector/gpx/", "particles/"):
+    for path in ("search-patterns/", "search-patterns/sector/gpx/", "particles/", "drift/"):
         url = f"/api/v1/simulations/{simulation.uuid}/{path}"
         assert APIClient().get(url, QUERY).status_code in (401, 403)
         assert client_for(other).get(url, QUERY).status_code == 404
 
     pending = LeewaySimulation.objects.create(user=simulation.user, latitude=34, longitude=11.35)
-    for path in ("search-patterns/", "search-patterns/sector/gpx/", "particles/"):
+    for path in ("search-patterns/", "search-patterns/sector/gpx/", "particles/", "drift/"):
         response = client_for(simulation.user).get(f"/api/v1/simulations/{pending.uuid}/{path}", QUERY)
         assert response.status_code == 409
         assert response.json() == {"detail": "This simulation has no result yet."}
@@ -201,6 +202,23 @@ def test_particles(simulation):
 
 
 @pytest.mark.django_db(transaction=True)
+def test_drift(simulation):
+    """
+    Test the simulated positions at all time steps
+    """
+    response = client_for(simulation.user).get(f"/api/v1/simulations/{simulation.uuid}/drift/")
+    assert response.status_code == 200
+    result = response.json()
+    assert set(result) == set(DriftSerializer().fields)
+    assert (result["times"][0], result["times"][-1]) == ("2026-12-01T06:00:00Z", "2026-12-02T06:00:00Z")
+    assert len(result["particles"]) == 24
+    for particle in result["particles"]:
+        assert set(particle) == {"afloat_until", "positions"}
+        assert len(particle["positions"]) == len(result["times"])
+    assert sum(particle["afloat_until"] is not None for particle in result["particles"]) == 4
+
+
+@pytest.mark.django_db(transaction=True)
 def test_search_patterns_in_schema(simulation):
     """
     Test that the search pattern endpoints are part of the API documentation
@@ -212,3 +230,4 @@ def test_search_patterns_in_schema(simulation):
     assert {parameter["name"] for parameter in patterns["parameters"]} >= {"latitude", "speed", "sweep_width", "uuid"}
     assert "/api/v1/simulations/{uuid}/search-patterns/{pattern}/gpx/" in paths
     assert "/api/v1/simulations/{uuid}/particles/" in paths
+    assert "/api/v1/simulations/{uuid}/drift/" in paths
