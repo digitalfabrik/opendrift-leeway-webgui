@@ -4,6 +4,7 @@
     <p>
         Webhooks are called with a <code>POST</code> request containing
         <code>{"uuid": "…"}</code> when one of your simulations finishes.
+        The URL has to point to a public internet address and redirects are not followed.
     </p>
     {% if webhooks %}
         <table class="data-table">

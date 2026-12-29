@@ -17,6 +17,7 @@ from django.forms import (
 )
 
 from .models import LeewaySimulation, Webhook
+from .webhooks import UnsafeWebhookURL, resolve_public_address
 
 
 def _assemble_decimal(deg, minutes, sec):
@@ -199,6 +200,23 @@ class WebhookForm(ModelForm):
 
         model = Webhook
         fields = ["url"]
+
+    def clean_url(self):
+        """
+        Reject URLs that do not point to a public internet address, so webhooks
+        cannot be used to send requests to the server itself or internal networks.
+
+        :raises ~django.core.exceptions.ValidationError: If the URL is not allowed
+
+        :return: The validated URL
+        :rtype: str
+        """
+        url = self.cleaned_data["url"]
+        try:
+            resolve_public_address(url)
+        except UnsafeWebhookURL as exc:
+            raise ValidationError(str(exc)) from exc
+        return url
 
 
 # pylint: disable=too-many-ancestors

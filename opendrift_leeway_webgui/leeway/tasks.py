@@ -3,13 +3,13 @@ import os
 import subprocess
 from pathlib import Path
 
-import requests as http_requests
 from celery import shared_task
 from django.apps import apps
 from django.conf import settings
 from django.utils import timezone
 
 from .utils import send_result_mail
+from .webhooks import UnsafeWebhookURL, post_webhook
 
 logger = logging.getLogger(__name__)
 
@@ -99,19 +99,36 @@ def run_leeway_simulation(request_id):
 def deliver_webhook(self, webhook_id, simulation_uuid):
     """
     POST the simulation UUID to a user-configured webhook URL.
-    Retries up to 5 times with a 60-second delay on any failure.
+    Retries up to 3 times with a 60-second delay on any failure. Destinations
+    that are not public internet addresses are skipped and redirects are not
+    followed, see :mod:`~opendrift_leeway_webgui.leeway.webhooks`.
     """
     # pylint: disable=invalid-name
     Webhook = apps.get_model(app_label="leeway", model_name="Webhook")
     webhook = Webhook.objects.get(pk=webhook_id)
     try:
-        response = http_requests.post(webhook.url, json={"uuid": simulation_uuid}, timeout=10)
+        response = post_webhook(webhook.url, {"uuid": simulation_uuid})
+        if response.is_redirect:
+            logger.warning(
+                "Webhook %s for simulation %s answered with a redirect (HTTP %s), which is not followed",
+                webhook.url,
+                simulation_uuid,
+                response.status_code,
+            )
+            return
         response.raise_for_status()
         logger.info(
             "Webhook %s delivered for simulation %s (HTTP %s)",
             webhook.url,
             simulation_uuid,
             response.status_code,
+        )
+    except UnsafeWebhookURL as exc:
+        logger.warning(
+            "Webhook %s blocked for simulation %s: %s",
+            webhook.url,
+            simulation_uuid,
+            exc,
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         logger.warning(
