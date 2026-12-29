@@ -4,7 +4,14 @@
     <link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}" />
 {% endblock extra_head %}
 {% block content %}
-    <h2>Search Pattern for {{ object.name|default:object.uuid }}</h2>
+    <h2>
+        Search Pattern for
+        {% if object.name %}
+            {{ object.name }} (simulation start {{ object.start_time|date:"Y-m-d H:i" }} UTC)
+        {% else %}
+            simulation starting {{ object.start_time|date:"Y-m-d H:i" }} UTC
+        {% endif %}
+    </h2>
     {% if not object.geojson %}
         <p>This simulation has no result yet. Search patterns can be planned once the simulation is finished.</p>
     {% else %}
@@ -172,8 +179,8 @@
                 <button type="button" id="sp-gpx-opencpn" class="sp-button" disabled>Download GPX for OpenCPN</button>
             </p>
             <p class="sp-legend">
-                Move the time slider below the map to see the simulated positions and the expected position of the vessel
-                at any time between the vessel position and the end of the search. The play button moves the slider
+                Move the time slider below the map to see the simulated positions, the search area around them and the
+                expected position of the vessel at any time between the vessel position and the end of the search. The play button moves the slider
                 by one hour per second. The expected position assumes that the vessel sails the selected pattern as
                 planned.
             </p>
@@ -182,7 +189,8 @@
                 commence search point. The GPX files contain the selected pattern as a route starting at the CSP.
                 Download them again after changing position, time or speed. The search area grows and turns during a
                 long search. The legs of the parallel sweep and of the creeping line follow it, so the first legs are
-                shorter and the last legs longer than the search area drawn for the middle of the search. Courses are true courses over ground. Simulated objects that have stranded are left out of
+                shorter and the last legs longer than the search area in the middle of the search. The red outline on the map
+                shows the search area at the time chosen with the time slider. Courses are true courses over ground. Simulated objects that have stranded are left out of
                 the search area and the times from the moment they strand. "Positions swept" is the share of the remaining simulated
                 positions that pass within half the sweep width of the vessel. Take the sweep width for the search object,
                 visibility and height of eye from the IAMSAR manual. This plan is a decision aid and does not replace

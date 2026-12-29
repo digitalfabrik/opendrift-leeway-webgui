@@ -126,11 +126,11 @@
         initCoord('{{ form.latitude_deg.auto_id }}', '{{ form.latitude_min.auto_id }}', '{{ form.latitude_sec.auto_id }}');
         initCoord('{{ form.longitude_deg.auto_id }}', '{{ form.longitude_min.auto_id }}', '{{ form.longitude_sec.auto_id }}');
 
-        // Automatically choose a duration that lets the simulation end 24 hours from now,
+        // Automatically choose a duration that lets the simulation end 48 hours from now,
         // as long as the start time lies within the last 48 hours. A duration that was
         // entered manually is never overwritten.
         var AUTO_DURATION_LOOKBACK_HOURS = 48;
-        var AUTO_DURATION_LOOKAHEAD_HOURS = 24;
+        var AUTO_DURATION_LOOKAHEAD_HOURS = 48;
         var MS_PER_HOUR = 3600 * 1000;
 
         // Parse "YYYY-MM-DD HH:MM[:SS]" as UTC, returns null if the value has another format

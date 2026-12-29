@@ -3,6 +3,8 @@
  *
  * The patterns are calculated by the API (see leeway/search_pattern.py). This script only
  * sends the form values to the API and shows the response in the tables and on the map.
+ * The exception is the outline of the search area: it follows the time slider, so it is
+ * calculated here from the simulated positions, in the same way as the API does.
  */
 (function () {
   "use strict";
@@ -21,6 +23,9 @@
   const EXPECTED_STYLE = { radius: 8, color: "#1a2e4a", weight: 2, fillColor: "#e67e22", fillOpacity: 1 };
 
   const MS_PER_HOUR = 3600000;
+  const NM_PER_DEGREE = 60;
+  // Number of corners of the outline of the search area
+  const AREA_OUTLINE_POINTS = 72;
 
   function formatDuration(hours) {
     const minutes = Math.round(hours * 60);
@@ -101,6 +106,8 @@
     map.setView([0, 0], 2);
     const graticuleLayer = L.layerGroup().addTo(map);
     const trackLayer = L.geoJSON(null, { style: TRACK_STYLE }).addTo(map);
+    // The search area at the time chosen with the time slider
+    const areaLayer = L.featureGroup().addTo(map);
     const planLayer = L.featureGroup().addTo(map);
     const particleLayer = L.featureGroup().addTo(map);
     // The expected position of the vessel at the time chosen with the time slider
@@ -208,7 +215,7 @@
 
     function fitAll() {
       const bounds = L.latLngBounds([]);
-      [trackLayer, planLayer, particleLayer].forEach((layer) => {
+      [trackLayer, areaLayer, planLayer, particleLayer].forEach((layer) => {
         if (layer.getLayers().length > 0) bounds.extend(layer.getBounds());
       });
       if (bounds.isValid()) map.fitBounds(bounds.pad(0.1));
@@ -239,11 +246,55 @@
       return result;
     }
 
-    /* Draw the simulated positions chosen with showParticles, as soon as they are loaded */
+    /*
+     * The outline of the search area around positions (latitude, longitude) of simulated objects afloat, like
+     * cloud_stats and area_outline of the API: an ellipse along the principal axes of the positions, which contains
+     * the given share (between 0 and 1) of a normal distribution fitted to them. Null without positions.
+     */
+    function areaOutline(positions, containment) {
+      if (positions.length === 0) return null;
+      const sigmas = Math.sqrt(-2 * Math.log(1 - containment));
+      let meanX = 0;
+      let meanY = 0;
+      const points = positions.map((position) => [position[1] * drift.kx, position[0] * NM_PER_DEGREE]);
+      for (const point of points) {
+        meanX += point[0] / points.length;
+        meanY += point[1] / points.length;
+      }
+      let sxx = 0;
+      let syy = 0;
+      let sxy = 0;
+      for (const point of points) {
+        sxx += (point[0] - meanX) ** 2 / points.length;
+        syy += (point[1] - meanY) ** 2 / points.length;
+        sxy += ((point[0] - meanX) * (point[1] - meanY)) / points.length;
+      }
+      const half = (sxx + syy) / 2;
+      const delta = Math.hypot((sxx - syy) / 2, sxy);
+      const a = sigmas * Math.sqrt(Math.max(half + delta, 0));
+      const b = sigmas * Math.sqrt(Math.max(half - delta, 0));
+      const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+      const ring = [];
+      for (let k = 0; k < AREA_OUTLINE_POINTS; k++) {
+        const angle = (k / AREA_OUTLINE_POINTS) * 2 * Math.PI;
+        const u = a * Math.cos(angle);
+        const v = b * Math.sin(angle);
+        ring.push([
+          (meanY + u * Math.sin(theta) + v * Math.cos(theta)) / NM_PER_DEGREE,
+          (meanX + u * Math.cos(theta) - v * Math.sin(theta)) / drift.kx,
+        ]);
+      }
+      return ring;
+    }
+
+    /* Draw the simulated positions chosen with showParticles and the search area around them, as soon as they are loaded */
     function drawParticles() {
       if (drift === null || particleView === null) return;
       const particles = particlesAt(particleView.time);
       particleLayer.clearLayers();
+      areaLayer.clearLayers();
+      const outline = particleView.containment === null ? null : areaOutline(particles.afloat, particleView.containment);
+      if (outline !== null) L.polygon(outline, AREA_STYLE).addTo(areaLayer);
       for (const position of particles.stranded) L.circleMarker(position, STRANDED_STYLE).addTo(particleLayer);
       for (const position of particles.afloat) L.circleMarker(position, AFLOAT_STYLE).addTo(particleLayer);
       const strandedNote =
@@ -264,10 +315,11 @@
 
     /*
      * Show the simulated positions at a time in milliseconds since the epoch (the end of the simulation if null).
-     * `describe` returns the legend for the positions.
+     * `describe` returns the legend for the positions. The search area which contains the share `containment`
+     * (between 0 and 1) of the positions afloat is drawn around them, unless it is null.
      */
-    function showParticles(time, describe) {
-      particleView = { time: time, describe: describe };
+    function showParticles(time, describe, containment) {
+      particleView = { time: time, describe: describe, containment: containment };
       drawParticles();
     }
 
@@ -275,7 +327,15 @@
     function loadDrift() {
       request("drift", "drift/", {})
         .then((response) => {
+          const particleCount = Math.max(response.particles.length, 1);
           drift = {
+            // Nautical miles per degree of longitude at the mean seeding position, like the local plane of the API
+            kx:
+              NM_PER_DEGREE *
+              Math.cos(
+                (response.particles.reduce((sum, particle) => sum + particle.positions[0][1], 0) / particleCount) *
+                  (Math.PI / 180),
+              ),
             times: response.times.map((time) => Date.parse(time)),
             particles: response.particles.map((particle) => ({
               positions: particle.positions,
@@ -348,9 +408,10 @@
           formatUtc(new Date(time).toISOString()) +
           ". Orange: expected position of the vessel at that time." +
           (pattern.search_area
-            ? " Red outline: search area in the middle of the search (" + formatUtc(pattern.reference_time) + ")."
+            ? " Red outline: search area at that time."
             : "") +
           " Dashed: transit. Blue: search track over ground.",
+        pattern.search_area ? Number(query.containment) / 100 : null,
       );
     }
 
@@ -429,6 +490,7 @@
         null,
         (particles) =>
           "Red dots: simulated positions at the end of the simulation (" + formatUtc(particles.time) + ").",
+        null,
       );
     }
 
@@ -500,7 +562,6 @@
 
     function drawPlan(vessel, pattern) {
       const route = pattern.waypoints.map((waypoint) => [waypoint.latitude, waypoint.longitude]);
-      if (pattern.search_area) L.geoJSON(pattern.search_area, { style: AREA_STYLE }).addTo(planLayer);
       L.polyline([vessel, route[0]], { color: "#1a2e4a", weight: 2, dashArray: "6 6" }).addTo(planLayer);
       L.polyline(route, { color: "#2e86c1", weight: 3 }).addTo(planLayer);
       L.circleMarker(route[0], { radius: 6, color: "#1e8449", fillOpacity: 1 })
