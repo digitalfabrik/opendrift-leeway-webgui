@@ -14,7 +14,9 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
+from django.conf import settings
 from django.contrib import admin
+from django.contrib.auth.views import LoginView
 from django.urls import include, path
 
 urlpatterns = [
@@ -23,3 +25,14 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("opendrift_leeway_webgui.api.urls", namespace="api")),
 ]
+
+if settings.OIDC_ENABLED:
+    urlpatterns = [
+        path("oidc/", include("mozilla_django_oidc.urls")),
+        # Offer the login via OpenID Connect on the login page
+        path(
+            "accounts/login/",
+            LoginView.as_view(extra_context={"oidc_login_label": settings.OIDC_LOGIN_LABEL}),
+            name="login",
+        ),
+    ] + urlpatterns

@@ -367,6 +367,24 @@ button[type="submit"]:hover {
   background: var(--accent-hover);
 }
 
+/* Secondary button for the login via OpenID Connect */
+.oidc-login {
+  display: inline-block;
+  margin: 0.5rem 0 0 0.5rem;
+  padding: 0.55rem 1.6rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  color: var(--accent);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.oidc-login:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
 .errorlist {
   font-weight: 600;
   color: #c0392b;

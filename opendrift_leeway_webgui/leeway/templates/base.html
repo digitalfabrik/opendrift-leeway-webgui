@@ -30,7 +30,9 @@
                             <div class="user-menu-items">
                                 <a href="{% url 'access_token_list' %}">Access Tokens</a>
                                 <a href="{% url 'webhook_list' %}">Webhooks</a>
-                                <a href="{% url 'password_change' %}">Change Password</a>
+                                {% if user.has_usable_password %}
+                                    <a href="{% url 'password_change' %}">Change Password</a>
+                                {% endif %}
                                 <a href="https://github.com/digitalfabrik/opendrift-leeway-webgui">Source Code</a>
                                 <form method="post" action="{% url 'logout' %}" class="logout-form">
                                     {% csrf_token %}

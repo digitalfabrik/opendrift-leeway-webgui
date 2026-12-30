@@ -9,6 +9,7 @@ https://docs.djangoproject.com/en/3.2/ref/settings/
 """
 
 import os
+import re
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -116,6 +117,95 @@ LOGIN_REDIRECT_URL = "simulation_form"
 
 #: The URL where requests are redirected after logout (see :setting:`django:LOGOUT_REDIRECT_URL`)
 LOGOUT_REDIRECT_URL = "login"
+
+#: The URL of the login page (see :setting:`django:LOGIN_URL`)
+LOGIN_URL = "login"
+
+
+##################
+# OPENID CONNECT #
+##################
+
+#: The client ID of this application at the OpenID Connect provider (e.g. Keycloak).
+#: The login via OpenID Connect is offered in addition to the local login if this is set.
+OIDC_RP_CLIENT_ID = os.environ.get("LEEWAY_OIDC_CLIENT_ID")
+
+#: The client secret of this application at the OpenID Connect provider
+OIDC_RP_CLIENT_SECRET = os.environ.get("LEEWAY_OIDC_CLIENT_SECRET")
+
+#: Whether the login via OpenID Connect is enabled
+OIDC_ENABLED = bool(OIDC_RP_CLIENT_ID)
+
+#: The issuer URL of the OpenID Connect provider, for Keycloak this is ``https://<host>/realms/<realm>``.
+#: The endpoints below are derived from this URL unless they are set explicitly.
+OIDC_ISSUER = os.environ.get("LEEWAY_OIDC_ISSUER", "").rstrip("/")
+
+#: The authorization endpoint of the OpenID Connect provider
+OIDC_OP_AUTHORIZATION_ENDPOINT = os.environ.get(
+    "LEEWAY_OIDC_AUTH_ENDPOINT", f"{OIDC_ISSUER}/protocol/openid-connect/auth" if OIDC_ISSUER else ""
+)
+
+#: The token endpoint of the OpenID Connect provider
+OIDC_OP_TOKEN_ENDPOINT = os.environ.get(
+    "LEEWAY_OIDC_TOKEN_ENDPOINT", f"{OIDC_ISSUER}/protocol/openid-connect/token" if OIDC_ISSUER else ""
+)
+
+#: The userinfo endpoint of the OpenID Connect provider
+OIDC_OP_USER_ENDPOINT = os.environ.get(
+    "LEEWAY_OIDC_USER_ENDPOINT", f"{OIDC_ISSUER}/protocol/openid-connect/userinfo" if OIDC_ISSUER else ""
+)
+
+#: The JWKS endpoint of the OpenID Connect provider
+OIDC_OP_JWKS_ENDPOINT = os.environ.get(
+    "LEEWAY_OIDC_JWKS_ENDPOINT", f"{OIDC_ISSUER}/protocol/openid-connect/certs" if OIDC_ISSUER else ""
+)
+
+#: The algorithm the OpenID Connect provider uses to sign ID tokens
+OIDC_RP_SIGN_ALGO = os.environ.get("LEEWAY_OIDC_SIGN_ALGO", "RS256")
+
+#: The scopes requested from the OpenID Connect provider
+OIDC_RP_SCOPES = "openid email profile"
+
+#: Whether a user is created on the first login via OpenID Connect if no user with the same e-mail address exists
+OIDC_CREATE_USER = bool(strtobool(os.environ.get("LEEWAY_OIDC_CREATE_USER", "True")))
+
+#: The function which generates the username of users created via OpenID Connect
+OIDC_USERNAME_ALGO = "opendrift_leeway_webgui.core.oidc.generate_username"
+
+#: The label of the OpenID Connect button on the login page
+OIDC_LOGIN_LABEL = os.environ.get("LEEWAY_OIDC_LOGIN_LABEL", "Log in with Keycloak")
+
+#: The timeout in seconds for requests to the OpenID Connect provider
+OIDC_TIMEOUT = 10
+
+#: The URL where requests are redirected after a failed login via OpenID Connect
+LOGIN_REDIRECT_URL_FAILURE = "/accounts/login/?oidc_error=1"
+
+#: URLs which are not redirected to the OpenID Connect provider when the session has to be revalidated,
+#: because they are requested by scripts which cannot follow the redirect
+OIDC_EXEMPT_URLS = [re.compile(r"^/api/"), re.compile(r"^/simulation-files/")]
+
+if OIDC_ENABLED:
+    if not all(
+        [
+            OIDC_RP_CLIENT_SECRET,
+            OIDC_OP_AUTHORIZATION_ENDPOINT,
+            OIDC_OP_TOKEN_ENDPOINT,
+            OIDC_OP_USER_ENDPOINT,
+            OIDC_OP_JWKS_ENDPOINT,
+        ]
+    ):
+        raise ImproperlyConfigured(
+            "You have set an `OIDC_CLIENT_ID`, but `OIDC_CLIENT_SECRET` or `OIDC_ISSUER` is missing."
+        )
+    INSTALLED_APPS.append("mozilla_django_oidc")
+    # Regularly check whether sessions created via OpenID Connect are still valid at the provider
+    MIDDLEWARE.append("mozilla_django_oidc.middleware.SessionRefresh")
+    #: The authentication backends (see :setting:`django:AUTHENTICATION_BACKENDS`)
+    AUTHENTICATION_BACKENDS = [
+        "django.contrib.auth.backends.ModelBackend",
+        "mozilla_django_oidc.auth.OIDCAuthenticationBackend",
+    ]
 
 
 ############

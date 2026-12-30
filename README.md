@@ -20,6 +20,21 @@ Django users have to be created in the CRUD backend, available at https://leeway
 
 The program regularly fetches incoming mails via IMAP and starts simulations from key-value-pairs in the mail subject or text body. The sender of the mail needs to have an associated account. Allowed keys via e-mail are: `longitude`, `latitude`, `object_type`, `radius`, `duration`, `start_time`. The separator between key and value is `=`. Key-value-pairs are separated by `;` in the subject and by new lines in the text body. The date format for start date is `YYYY-MM-DD HH:MM:SS`.
 
+## Login with Keycloak (OpenID Connect)
+
+In addition to the local login, users can log in via an OpenID Connect provider like [Keycloak](https://www.keycloak.org/). The login is enabled as soon as a client ID is configured:
+
+1. Create a confidential OpenID Connect client in your Keycloak realm (client authentication enabled, standard flow) and add `https://leeway.example.com/oidc/callback/` as valid redirect URI.
+2. Add the client to the config file `/etc/opendrift-leeway-webgui.ini`:
+   ```dosini
+   [oidc]
+   OIDC_CLIENT_ID = <your-client-id>
+   OIDC_CLIENT_SECRET = <your-client-secret>
+   OIDC_ISSUER = https://keycloak.example.com/realms/<your-realm>
+   ```
+
+Users are matched to existing accounts by their e-mail address. Unknown users are created on their first login, set `OIDC_CREATE_USER = False` to only allow existing accounts. The endpoints are derived from the issuer URL and can be overridden with `OIDC_AUTH_ENDPOINT`, `OIDC_TOKEN_ENDPOINT`, `OIDC_USER_ENDPOINT` and `OIDC_JWKS_ENDPOINT` for other providers.
+
 # API usage
 
 API documentation can be found at: https://leeway.tuerantuer.org/api/docs/
