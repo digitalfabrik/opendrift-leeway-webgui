@@ -25,6 +25,7 @@ dependencies = [
     "django-rest-knox",
     "dms2dec",
     "drf-spectacular",
+    "mozilla-django-oidc",
     "netCDF4",
     "numpy",
     "redis",
@@ -101,5 +102,8 @@ testpaths = [
 ]
 DJANGO_SETTINGS_MODULE = "opendrift_leeway_webgui.core.settings"
 env = [
-    "LEEWAY_SECRET_KEY=dummy"
+    "LEEWAY_SECRET_KEY=dummy",
+    "LEEWAY_OIDC_CLIENT_ID=leeway",
+    "LEEWAY_OIDC_CLIENT_SECRET=dummy",
+    "LEEWAY_OIDC_ISSUER=https://keycloak.example.com/realms/leeway",
 ]

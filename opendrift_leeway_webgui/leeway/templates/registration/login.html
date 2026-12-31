@@ -1,10 +1,19 @@
 {% extends "base.html" %}
 {% block content %}
     <h2>Log In</h2>
+    {% if request.GET.oidc_error %}
+        <div class="messages">
+            <p class="error">The login failed. Please try again or contact tech@tuerantuer.org.</p>
+        </div>
+    {% endif %}
     <form method="post">
         {% csrf_token %}
         {{ form.as_p }}
         <button type="submit">Log In</button>
+        {% if oidc_login_label %}
+            <a class="oidc-login"
+               href="{% url 'oidc_authentication_init' %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">{{ oidc_login_label }}</a>
+        {% endif %}
         <p>Registration requires an invitation link. Contact tech@tuerantuer.org to request access.</p>
     </form>
 {% endblock content %}
